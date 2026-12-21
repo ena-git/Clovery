@@ -17,6 +17,8 @@
 		AABB0000000000000000001A /* vendor in Resources */ = {isa = PBXBuildFile; fileRef = AABB00000000000000000019 /* vendor */; };
 		AABB0000000000000000001B /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = AABB0000000000000000001C /* PrivacyInfo.xcprivacy */; };
 		AABB0000000000000000001E /* app.compiled.js in Resources */ = {isa = PBXBuildFile; fileRef = AABB0000000000000000001D /* app.compiled.js */; };
+		AABB00000000000000000900 /* PremiumStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = AABB00000000000000000901 /* PremiumStore.swift */; };
+		AABB00000000000000000902 /* PremiumStoreClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = AABB00000000000000000903 /* PremiumStoreClient.swift */; };
 		AABB0000000000000000001F /* BoardStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = AABB00000000000000000020 /* BoardStore.swift */; };
 		AABB00000000000000000060 /* CloudKitSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = AABB00000000000000000061 /* CloudKitSync.swift */; };
 		AABB00000000000000000064 /* NativeBridgeModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = AABB00000000000000000062 /* NativeBridgeModels.swift */; };
@@ -199,6 +201,8 @@
 		AABB00000000000000000019 /* vendor */ = {isa = PBXFileReference; lastKnownFileType = folder; path = vendor; sourceTree = "<group>"; };
 		AABB0000000000000000001C /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		AABB0000000000000000001D /* app.compiled.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = app.compiled.js; sourceTree = "<group>"; };
+		AABB00000000000000000901 /* PremiumStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PremiumStore.swift; sourceTree = "<group>"; };
+		AABB00000000000000000903 /* PremiumStoreClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PremiumStoreClient.swift; sourceTree = "<group>"; };
 		AABB00000000000000000020 /* BoardStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BoardStore.swift; sourceTree = "<group>"; };
 		AABB00000000000000000061 /* CloudKitSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudKitSync.swift; sourceTree = "<group>"; };
 		AABB00000000000000000062 /* NativeBridgeModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeBridgeModels.swift; sourceTree = "<group>"; };
@@ -493,6 +497,8 @@
 				AABB000000000000000000F5 /* Application/Appearance/CloveryFontModifier.swift */,
 				AABB000000000000000000DB /* Features/Upgrade/LegacyDataDetector.swift */,
 				AABB000000000000000000DC /* Features/Upgrade/UpgradeNoticeView.swift */,
+				AABB00000000000000000901 /* PremiumStore.swift */,
+				AABB00000000000000000903 /* PremiumStoreClient.swift */,
 				AABB00000000000000000020 /* BoardStore.swift */,
 				AABB00000000000000000072 /* BoardStoreClient.swift */,
 				AABB00000000000000000074 /* Clovery.storekit */,
@@ -767,6 +773,8 @@
 				AABB00000000000000000012 /* ContentView.swift in Sources */,
 				AABB00000000000000000013 /* WebView.swift in Sources */,
 				AABB00000000000000000075 /* BoardEntitlementReporter.swift in Sources */,
+				AABB00000000000000000900 /* PremiumStore.swift in Sources */,
+				AABB00000000000000000902 /* PremiumStoreClient.swift in Sources */,
 				AABB0000000000000000001F /* BoardStore.swift in Sources */,
 				AABB00000000000000000071 /* BoardStoreClient.swift in Sources */,
 				AABB00000000000000000060 /* CloudKitSync.swift in Sources */,

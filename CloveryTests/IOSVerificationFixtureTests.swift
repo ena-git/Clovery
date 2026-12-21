@@ -25,6 +25,7 @@ final class IOSVerificationFixtureTests: XCTestCase {
                 "authentication",
                 "notice",
                 "provider-login",
+                "provider-signup",
                 "identity-claim",
                 "migration",
                 "entitlement",

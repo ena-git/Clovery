@@ -17,6 +17,37 @@ enum BridgeJavaScript {
         evaluateJSONCallback(name: "window._boardPriceResult", payload: [price])
     }
 
+    static func premiumStatus(_ entitlement: PremiumEntitlement?) -> String {
+        var payload: [String: Any] = ["active": entitlement != nil]
+        if let entitlement {
+            payload["plan"] = entitlement.plan.rawValue
+            payload["trial"] = entitlement.isInTrial
+            if let expiration = entitlement.expirationDate {
+                payload["expires"] = expiration.timeIntervalSince1970 * 1000
+            }
+        }
+        return evaluateJSONCallback(name: "window._premiumStatus", payload: [payload])
+    }
+
+    static func premiumProducts(_ products: [PremiumProductInfo], loaded: Bool) -> String {
+        let items: [[String: Any]] = products.map { product in
+            [
+                "plan": product.plan.rawValue,
+                "price": product.displayPrice,
+                "trialDays": product.trialDays.map { $0 as Any } ?? NSNull()
+            ]
+        }
+        return evaluateJSONCallback(name: "window._premiumProducts", payload: [loaded, items])
+    }
+
+    static func premiumPurchaseResult(_ outcome: PremiumPurchaseOutcome) -> String {
+        evaluateJSONCallback(name: "window._premiumPurchaseResult", payload: [outcome.rawValue])
+    }
+
+    static func premiumRestoreResult(_ outcome: PremiumRestoreOutcome) -> String {
+        evaluateJSONCallback(name: "window._premiumRestoreResult", payload: [outcome.rawValue])
+    }
+
     static func photoSaveResult(_ outcome: PhotoSaveOutcome) -> String {
         evaluateJSONCallback(name: "window.__clovery_imageSaveResult", payload: [outcome.rawValue])
     }

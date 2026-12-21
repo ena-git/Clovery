@@ -27,6 +27,9 @@ class AppDelegate: NSObject, UIApplicationDelegate {
             return true
         }
         WatchBridge.shared.activate()
+        // Start listening for subscription renewals/refunds from launch, not only when the
+        // paywall is opened.
+        Task { @MainActor in await PremiumStore.shared.refresh() }
         return true
     }
 

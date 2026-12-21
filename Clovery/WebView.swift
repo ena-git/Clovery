@@ -102,6 +102,19 @@ struct WebView: UIViewRepresentable {
             self.onOpenTrash = onOpenTrash
             self.trashStore = vaultContext.map { DiaryTrashStore(accountDirectory: $0.accountDirectory) }
             super.init()
+            // Keep the page in step with renewals, refunds and purchases made elsewhere.
+            premiumCancellable = PremiumStore.shared.$entitlement
+                .dropFirst()
+                .sink { [weak self] entitlement in
+                    Task { @MainActor in self?.pushPremiumStatus(entitlement) }
+                }
+        }
+
+        private var premiumCancellable: AnyCancellable?
+
+        @MainActor
+        private func pushPremiumStatus(_ entitlement: PremiumEntitlement?) {
+            webView?.evaluateJavaScript(BridgeJavaScript.premiumStatus(entitlement), completionHandler: nil)
         }
 
         @MainActor
@@ -227,6 +240,41 @@ struct WebView: UIViewRepresentable {
                         }
                     )
                 }
+            } else if message.name == "checkPremium" {
+                Task { @MainActor in
+                    await PremiumStore.shared.refresh()
+                    self.pushPremiumStatus(PremiumStore.shared.entitlement)
+                }
+            } else if message.name == "fetchPremiumProducts" {
+                Task { @MainActor in
+                    let loaded = await PremiumStore.shared.loadProducts()
+                    _ = try? await self.webView?.evaluateJavaScript(
+                        BridgeJavaScript.premiumProducts(PremiumStore.shared.products, loaded: loaded)
+                    )
+                }
+            } else if message.name == "purchasePremium" {
+                guard let body = message.body as? [String: Any],
+                      let raw = body["plan"] as? String,
+                      let plan = PremiumPlan(rawValue: raw) else { return }
+                Task { @MainActor in
+                    let outcome = await PremiumStore.shared.purchase(plan)
+                    _ = try? await self.webView?.evaluateJavaScript(
+                        BridgeJavaScript.premiumPurchaseResult(outcome)
+                    )
+                }
+            } else if message.name == "restorePremium" {
+                Task { @MainActor in
+                    let outcome = await PremiumStore.shared.restore()
+                    _ = try? await self.webView?.evaluateJavaScript(
+                        BridgeJavaScript.premiumRestoreResult(outcome)
+                    )
+                }
+            } else if message.name == "manageSubscription" {
+                Task { @MainActor in await PremiumStore.shared.showManageSubscriptions() }
+            } else if message.name == "openPrivacy" {
+                DispatchQueue.main.async { UIApplication.shared.open(LegalDocument.privacy.url) }
+            } else if message.name == "openTerms" {
+                DispatchQueue.main.async { UIApplication.shared.open(LegalDocument.terms.url) }
             } else if message.name == "photoSave" {
                 guard let body = message.body as? [String: Any],
                       let filename = body["filename"] as? String,
@@ -1024,6 +1072,10 @@ struct WebView: UIViewRepresentable {
         config.userContentController.add(context.coordinator, name: "migrationExport")
         config.userContentController.add(context.coordinator, name: "cloudkit")
         config.userContentController.add(context.coordinator, name: "boardProtect")
+        for name in ["checkPremium", "fetchPremiumProducts", "purchasePremium", "restorePremium",
+                     "manageSubscription", "openPrivacy", "openTerms"] {
+            config.userContentController.add(context.coordinator, name: name)
+        }
 
         // iPad defaults to desktop mode, which ignores the viewport meta tag.
         config.defaultWebpagePreferences.preferredContentMode = .mobile

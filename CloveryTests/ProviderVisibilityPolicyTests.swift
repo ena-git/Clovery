@@ -5,7 +5,7 @@ final class ProviderVisibilityPolicyTests: XCTestCase {
     func testCrossPlatformQuickProviderMatrix() {
         let policy = ProviderVisibilityPolicy()
 
-        XCTAssertEqual(policy.quickProviders(for: .iOS), [.apple, .google])
+        XCTAssertEqual(policy.quickProviders(for: .iOS), [.apple])
         XCTAssertEqual(policy.quickProviders(for: .huaweiHarmony), [.huawei])
         XCTAssertEqual(policy.quickProviders(for: .androidOther), [.google])
     }

@@ -1349,6 +1349,100 @@ const IRENE_EXCITED_SRC = IRENE_CHEER_SRC;
   document.head.appendChild(style);
 })();
 
+// ── Clovery Premium (auto-renewing subscription) ──
+// The native side (PremiumStore) is the source of truth; it pushes status through window._premiumStatus.
+// A small cache only covers the moment before the first native reply (e.g. offline cold start).
+const PREMIUM_FREE_PALETTE = 'clover';
+window.CloveryPremium = (() => {
+  const EMPTY = { active:false, plan:null, trial:false, expires:null };
+  let state = EMPTY;
+  try {
+    const c = JSON.parse(localStorage.getItem('clovery_premium_cache') || 'null');
+    if (c && c.active && (!c.expires || c.expires > Date.now())) state = c;
+  } catch(e) {}
+  const subs = new Set();
+  return {
+    get: () => state,
+    set: (s) => {
+      state = (s && s.active) ? { active:true, plan:s.plan||null, trial:!!s.trial, expires:s.expires||null } : EMPTY;
+      try { localStorage.setItem('clovery_premium_cache', JSON.stringify(state)); } catch(e) {}
+      subs.forEach(f => f(state));
+    },
+    subscribe: (f) => { subs.add(f); return () => subs.delete(f); },
+  };
+})();
+window._premiumStatus = (s) => window.CloveryPremium.set(s);
+window.usePremium = () => {
+  const [s, setS] = React.useState(window.CloveryPremium.get());
+  React.useEffect(() => window.CloveryPremium.subscribe(setS), []);
+  return s;
+};
+// Users who already picked a non-default theme before subscriptions existed keep it (grandfathered).
+window.getLegacyPalette = (current) => {
+  try {
+    const saved = localStorage.getItem('clovery_legacy_palette');
+    if (saved !== null) return saved;
+    const v = (current && current !== PREMIUM_FREE_PALETTE) ? current : PREMIUM_FREE_PALETTE;
+    localStorage.setItem('clovery_legacy_palette', v);
+    return v;
+  } catch(e) { return PREMIUM_FREE_PALETTE; }
+};
+window.isPaletteAllowed = (key, premium, legacy) =>
+  key === PREMIUM_FREE_PALETTE || !!(premium && premium.active) || key === legacy;
+window.PREMIUM_TEXT = {
+  en: { title:'Clovery Premium', detail:'Unlock all theme colors', features:['All theme colors: Sakura, Sky, Kraft, Ink'],
+        ctaTrial:(n)=>`Start ${n}-day free trial`, ctaNoTrial:'Subscribe',
+        restore:'Restore purchase', privacy:'Privacy', terms:'Terms', manage:'Manage subscription',
+        month:'month', quarter:'quarter', year:'year', best:'Best value',
+        loading:'Loading prices…', loadFail:'Couldn\'t load prices. Check your connection and try again.', retry:'Retry',
+        buyFail:'Purchase didn\'t go through. Please try again.', pending:'Your purchase is awaiting approval and will unlock automatically once approved.',
+        restored:'Purchase restored', notFound:'No restorable purchases were found', restoreFail:'Restore failed. Please try again.',
+        active:'Premium is on', activeTrial:'Free trial active', until:(d)=>`Renews or ends ${d}`, thanks:'Thank you for supporting Clovery ♡',
+        legal:(price,per,trial)=> (trial ? `After the free trial, ${price} / ${per}, billed to your Apple ID. ` : `${price} / ${per}, billed to your Apple ID. `) + 'Auto-renews until cancelled; cancel at least 24 hours before the period ends in Settings › Apple ID › Subscriptions.',
+        locked:'Premium theme', lockedHint:'Subscribe to use this theme' },
+  zh: { title:'Clovery 高级版', detail:'解锁全部主题配色', features:['全部主题配色：樱花、天空、牛皮纸、纸墨'],
+        ctaTrial:(n)=>`开始 ${n} 天免费试用`, ctaNoTrial:'立即订阅',
+        restore:'恢复购买', privacy:'隐私政策', terms:'用户协议', manage:'管理订阅',
+        month:'月', quarter:'季度', year:'年', best:'最划算',
+        loading:'正在加载价格…', loadFail:'价格加载失败，请检查网络后重试。', retry:'重试',
+        buyFail:'购买没有成功，请稍后再试。', pending:'购买请求正在等待批准，批准后会自动解锁。',
+        restored:'购买已恢复', notFound:'没有找到可恢复的购买记录', restoreFail:'恢复失败，请稍后再试。',
+        active:'高级版已开启', activeTrial:'免费试用中', until:(d)=>`续订或到期：${d}`, thanks:'谢谢你支持 Clovery ♡',
+        legal:(price,per,trial)=> (trial ? `免费试用结束后按 ${price} / ${per} 收费，` : `${price} / ${per}，`) + '从你的 Apple ID 扣款。订阅会自动续订，如需取消，请在当期结束前至少 24 小时到「设置 › Apple ID › 订阅」中关闭。',
+        locked:'高级主题', lockedHint:'订阅后即可使用这个主题' },
+  'zh-TW': { title:'Clovery 高級版', detail:'解鎖全部主題配色', features:['全部主題配色：櫻花、天空、牛皮紙、紙墨'],
+        ctaTrial:(n)=>`開始 ${n} 天免費試用`, ctaNoTrial:'立即訂閱',
+        restore:'恢復購買', privacy:'隱私政策', terms:'使用者協議', manage:'管理訂閱',
+        month:'月', quarter:'季度', year:'年', best:'最划算',
+        loading:'正在載入價格…', loadFail:'價格載入失敗，請檢查網路後重試。', retry:'重試',
+        buyFail:'購買沒有成功，請稍後再試。', pending:'購買請求正在等待批准，批准後會自動解鎖。',
+        restored:'購買已恢復', notFound:'沒有找到可恢復的購買記錄', restoreFail:'恢復失敗，請稍後再試。',
+        active:'高級版已開啟', activeTrial:'免費試用中', until:(d)=>`續訂或到期：${d}`, thanks:'謝謝你支持 Clovery ♡',
+        legal:(price,per,trial)=> (trial ? `免費試用結束後按 ${price} / ${per} 收費，` : `${price} / ${per}，`) + '從你的 Apple ID 扣款。訂閱會自動續訂，如需取消，請在當期結束前至少 24 小時到「設定 › Apple ID › 訂閱」中關閉。',
+        locked:'高級主題', lockedHint:'訂閱後即可使用這個主題' },
+  ja: { title:'Clovery プレミアム', detail:'すべてのテーマカラーを解放', features:['すべてのテーマカラー：サクラ、スカイ、クラフト、紙墨'],
+        ctaTrial:(n)=>`${n}日間の無料トライアルを始める`, ctaNoTrial:'登録する',
+        restore:'購入を復元', privacy:'プライバシー', terms:'利用規約', manage:'サブスクリプションの管理',
+        month:'月', quarter:'3ヶ月', year:'年', best:'おトク',
+        loading:'価格を読み込み中…', loadFail:'価格を読み込めませんでした。接続を確認してもう一度お試しください。', retry:'再試行',
+        buyFail:'購入できませんでした。もう一度お試しください。', pending:'購入は承認待ちです。承認されると自動的に解放されます。',
+        restored:'購入を復元しました', notFound:'復元できる購入が見つかりません', restoreFail:'復元できませんでした。もう一度お試しください。',
+        active:'プレミアム有効', activeTrial:'無料トライアル中', until:(d)=>`更新または終了：${d}`, thanks:'Cloveryを応援してくれてありがとう ♡',
+        legal:(price,per,trial)=> (trial ? `無料トライアル終了後は ${price} / ${per} で、` : `${price} / ${per}、`) + 'Apple IDに請求されます。自動更新され、期間終了の24時間前までに「設定 › Apple ID › サブスクリプション」で解約できます。',
+        locked:'プレミアムテーマ', lockedHint:'登録するとこのテーマを使えます' },
+  ko: { title:'Clovery 프리미엄', detail:'모든 테마 색상 잠금 해제', features:['모든 테마 색상: 사쿠라, 스카이, 크래프트, 지묵'],
+        ctaTrial:(n)=>`${n}일 무료 체험 시작`, ctaNoTrial:'구독하기',
+        restore:'구입 복원', privacy:'개인정보처리방침', terms:'이용약관', manage:'구독 관리',
+        month:'월', quarter:'분기', year:'년', best:'가장 이득',
+        loading:'가격을 불러오는 중…', loadFail:'가격을 불러오지 못했어요. 연결을 확인하고 다시 시도해 주세요.', retry:'다시 시도',
+        buyFail:'구입이 완료되지 않았어요. 다시 시도해 주세요.', pending:'구입이 승인을 기다리고 있어요. 승인되면 자동으로 해제돼요.',
+        restored:'구입이 복원되었어요', notFound:'복원할 구입 내역이 없어요', restoreFail:'복원하지 못했어요. 다시 시도해 주세요.',
+        active:'프리미엄 이용 중', activeTrial:'무료 체험 중', until:(d)=>`갱신 또는 종료: ${d}`, thanks:'Clovery를 응원해 주셔서 고마워요 ♡',
+        legal:(price,per,trial)=> (trial ? `무료 체험 후 ${price} / ${per}가 ` : `${price} / ${per}가 `) + 'Apple ID로 청구됩니다. 자동 갱신되며, 기간 종료 24시간 전까지 「설정 › Apple ID › 구독」에서 해지할 수 있어요.',
+        locked:'프리미엄 테마', lockedHint:'구독하면 이 테마를 쓸 수 있어요' },
+};
+window.premiumText = (lang) => window.PREMIUM_TEXT[lang] || window.PREMIUM_TEXT.en;
+
 // Theme palettes (selectable via tweaks)
 const PALETTES = {
   clover: {
@@ -1839,7 +1933,7 @@ const I18N = {
     wshort: ['S','M','T','W','T','F','S'],
     mons:   ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'],
     tabToday:'Today', tabPast:'Past', tabLucky:'Lucky', tabMe:'Me',
-    tapWrite:'tap to write', todaysLuck:"today's luck", writtenAt:'written at', ireneTag:"ena's letters", defaultName:'Lucky Me',
+    tapWrite:'tap to write', todaysLuck:"today's luck", writtenAt:'written at', ireneTag:"Ena's letters", defaultName:'Lucky Me',
     whatLucky:"What's your lucky little thing today?",
     noEntry:"The day is still yours — tap to write.",
     streak:(n)=>`${n} day streak`,
@@ -1861,7 +1955,7 @@ const I18N = {
     stickerBox:'Sticker box', on:'On', off:'Off',
     appearance:'Appearance', themeLabel:'Theme', langLabel:'Language', fontLabel:'Font', fontHand:'Handwritten', fontSystem:'System', fontSerif:'Serif',
     sendStar:'Leave a review ✦', version:'Clovery · v1.0.2',
-    subscribeLabel:'Clovery Premium', subscribeDetail:'Unlock all features',
+    subscribeLabel:'Clovery Premium', subscribeDetail:'Unlock all theme colors',
     subscribeMonth:'$1 / month', subscribeQuarter:'$3 / quarter', subscribeYear:'$10 / year',
     subscribeSave:'Best value', subscribeFeatures:['Unlimited entries','Cloud backup','Custom themes','Priority support'],
     subscribeCta:'Start free trial', subscribeRestore:'Restore purchase', subscribePrivacy:'Privacy & Terms',
@@ -1945,7 +2039,7 @@ const I18N = {
     wshort: ['日','一','二','三','四','五','六'],
     mons:   ['1月','2月','3月','4月','5月','6月','7月','8月','9月','10月','11月','12月'],
     tabToday:'今天', tabPast:'记录', tabLucky:'幸运', tabMe:'我的',
-    tapWrite:'轻触记录', todaysLuck:'今天的幸运', writtenAt:'写于', ireneTag:'来自ena的信', defaultName:'幸运的我',
+    tapWrite:'轻触记录', todaysLuck:'今天的幸运', writtenAt:'写于', ireneTag:'嗯呐的信', defaultName:'幸运的我',
     whatLucky:'今天最幸运的小事是什么？',
     noEntry:'今天还没写——还来得及。',
     streak:(n)=>`连续 ${n} 天`,
@@ -1966,8 +2060,8 @@ const I18N = {
     homeDisplayLabel:'主页日记', homeDisplayToday:'今天', homeDisplayAll:'全部',
     stickerBox:'贴纸盒', on:'开启', off:'关闭',
     appearance:'外观', themeLabel:'主题', langLabel:'语言', fontLabel:'字体', fontHand:'手写体', fontSystem:'系统默认', fontSerif:'宋体',
-    sendStar:'好评支持ena ✦', version:'小幸运 · v1.0.2',
-    subscribeLabel:'Clovery 高级版', subscribeDetail:'解锁全部功能',
+    sendStar:'好评支持嗯呐 ✦', version:'小幸运 · v1.0.2',
+    subscribeLabel:'Clovery 高级版', subscribeDetail:'解锁全部主题配色',
     subscribeMonth:'$1 / 月', subscribeQuarter:'$3 / 季度', subscribeYear:'$10 / 年',
     subscribeSave:'最划算', subscribeFeatures:['无限条记录','云端备份','自定义主题','优先支持'],
     subscribeCta:'开始免费试用', subscribeRestore:'恢复购买', subscribePrivacy:'隐私政策与条款',
@@ -2051,7 +2145,7 @@ const I18N = {
     wshort: ['日','一','二','三','四','五','六'],
     mons:   ['1月','2月','3月','4月','5月','6月','7月','8月','9月','10月','11月','12月'],
     tabToday:'今天', tabPast:'記錄', tabLucky:'幸運', tabMe:'我的',
-    tapWrite:'輕觸記錄', todaysLuck:'今天的幸運', writtenAt:'寫於', ireneTag:'來自ena的信', defaultName:'幸運的我',
+    tapWrite:'輕觸記錄', todaysLuck:'今天的幸運', writtenAt:'寫於', ireneTag:'嗯呐的信', defaultName:'幸運的我',
     whatLucky:'今天最幸運的小事是什麼？',
     noEntry:'今天還沒寫——還來得及。',
     streak:(n)=>`連續 ${n} 天`,
@@ -2072,8 +2166,8 @@ const I18N = {
     homeDisplayLabel:'主頁日記', homeDisplayToday:'今天', homeDisplayAll:'全部',
     stickerBox:'貼紙盒', on:'開啟', off:'關閉',
     appearance:'外觀', themeLabel:'主題', langLabel:'語言', fontLabel:'字型', fontHand:'手寫體', fontSystem:'系統預設', fontSerif:'宋體',
-    sendStar:'好評支持ena ✦', version:'小幸運 · v1.0.2',
-    subscribeLabel:'Clovery 高級版', subscribeDetail:'解鎖全部功能',
+    sendStar:'好評支持嗯呐 ✦', version:'小幸運 · v1.0.2',
+    subscribeLabel:'Clovery 高級版', subscribeDetail:'解鎖全部主題配色',
     subscribeMonth:'$1 / 月', subscribeQuarter:'$3 / 季度', subscribeYear:'$10 / 年',
     subscribeSave:'最划算', subscribeFeatures:['無限條記錄','雲端備份','自訂主題','優先支援'],
     subscribeCta:'開始免費試用', subscribeRestore:'恢復購買', subscribePrivacy:'隱私政策與條款',
@@ -2157,7 +2251,7 @@ const I18N = {
     wshort: ['日','月','火','水','木','金','土'],
     mons:   ['1月','2月','3月','4月','5月','6月','7月','8月','9月','10月','11月','12月'],
     tabToday:'今日', tabPast:'過去', tabLucky:'ラッキー', tabMe:'マイ',
-    tapWrite:'タップして記録', todaysLuck:'今日のラッキー', writtenAt:'記録時刻', ireneTag:'enaの手紙', defaultName:'ラッキーな私',
+    tapWrite:'タップして記録', todaysLuck:'今日のラッキー', writtenAt:'記録時刻', ireneTag:'Enaの手紙', defaultName:'ラッキーな私',
     whatLucky:'今日一番ラッキーだったことは？',
     noEntry:'まだ何もない——今日はまだ続いてる。',
     streak:(n)=>`${n}日連続`,
@@ -2259,7 +2353,7 @@ const I18N = {
     wshort: ['일','월','화','수','목','금','토'],
     mons:   ['1월','2월','3월','4월','5월','6월','7월','8월','9월','10월','11월','12월'],
     tabToday:'오늘', tabPast:'기록', tabLucky:'행운', tabMe:'나',
-    tapWrite:'탭하여 기록', todaysLuck:'오늘의 행운', writtenAt:'작성 시각', ireneTag:'ena의 편지들', defaultName:'행운의 나',
+    tapWrite:'탭하여 기록', todaysLuck:'오늘의 행운', writtenAt:'작성 시각', ireneTag:'Ena의 편지들', defaultName:'행운의 나',
     whatLucky:'오늘 가장 행운이었던 작은 일은?',
     noEntry:'아직 아무것도 없어요 — 오늘은 아직 끝나지 않았어요.',
     streak:(n)=>`${n}일 연속`,
@@ -2411,7 +2505,7 @@ const WELCOME_ENTRY = {
   lucky: 'Welcome to Clovery — start catching your small lucky moments 🍀',
   mood: 'lucky',
   text: '',
-  tags: ['来自ena'],
+  tags: ['嗯呐的信'],
   isWelcome: true,
   irenePortrait: IRENE_SHINE_SRC,
   localizedLucky: {
@@ -2427,10 +2521,10 @@ const WELCOME_ENTRY = {
     ko: 'Clovery에 오신 걸 환영해요！🍀',
   },
   localizedText: {
-    en: `Hi there ☁️ I'm ena, the maker of Clovery.\n\nSo happy you're here! Welcome to this little corner dedicated to collecting good luck and happy moments 🌟\n\nHave you ever noticed that life is actually full of sparkling little fragments? Like:\n\nJust catching the subway doors before they close 🏃💨\n\nThe barista giving you the warmest smile when you order your coffee ☕\n\nOr spotting a cloud shaped exactly like a fluffy marshmallow ☁️\n\nClovery was born to help you collect these small lucky moments that happen every day but are so easy to forget ^^\n\nNo pressure! This isn't about writing essays. Even just one sentence, an emoji, or a photo — if it makes you think "wow, that was nice!" it's worth keeping.\n\nWhen you're feeling down or tired later, come back and scroll through. You'll discover you've been surrounded by so many little lucky moments all along 🍯✨\n\nOkay — what's your first happy little thing today? Store your first lucky star in Clovery!\n\nWishing you an absolutely amazing today, tomorrow, and every day after! (๑•̀ㅂ•́)و✧\n`,
-    zh: `嗨！我是 Clovery 的制作人ena ( ´ ▽ \` )ﾉ\n\n超级开心能在这里遇到你！欢迎来到这个专门收集好运和幸福的秘密基地 🌟\n\n你有没有发现，生活里其实藏着好多好多亮晶晶的小碎片？比如：\n\n刚好赶上即将关闭的地铁门 🏃💨\n\n买咖啡的时候，店员对你露出了很治愈的微笑 (o^^o) ☕\n\n亦或是今天的云朵形状特别像一只棉花糖 ☁️\n\nClovery 的诞生，就是希望能陪你一起，把这些每天发生、却很容易被忘掉的「小幸运」一件件存起来 ^^\n\n不要有压力！这里不是要你写长篇大论的作文。哪怕只是简简单单的一句话、一个表情、或者拍一张照片，只要让你觉得「哇，真好呀！」，它就值得被好好收藏～\n\n当你以后遇到沮丧或者累了的时候，就回这里翻一翻。你会发现，原来自己一直都被这么多小幸运包围着呢 🍯✨\n\n好啦，今天你的第一件开心小事是什么呢？把你的第一颗幸运星存进 Clovery 吧！\n\n祝你今天、明天、未来的每一天都过得超级无敌棒！ (๑•̀ㅂ•́)و✧\n`,
-    ja: `こんにちは ☁️ Clovery を作った ena です。\n\nここで出会えてとっても嬉しいです！幸運と幸せを集める秘密基地へようこそ 🌟\n\n生活の中には実はキラキラした小さな欠片がたくさん隠れていることに気づいてますか？たとえば：\n\n閉まりそうな電車のドアにギリギリ間に合った 🏃💨\n\nコーヒーを注文したとき、店員さんが癒しの笑顔を見せてくれた ☕\n\n今日の雲がマシュマロにそっくりだった ☁️\n\nClovery は、毎日起きているのについ忘れてしまう「小さなラッキー」を一つひとつ記録するために生まれました ^^\n\nプレッシャーは不要です！長い文章は必要ありません。一言でも、絵文字でも、写真でも——「わあ、いいな！」と思ったなら、それは残す価値があります。\n\n落ち込んだり疲れたときは、ここに戻ってスクロールしてみてください。ずっとたくさんの小さなラッキーに囲まれていたことに気づくはずです 🍯✨\n\nさあ、今日最初の小さな幸せは何ですか？最初のラッキースターを Clovery に記録しましょう！\n\n今日も明日もずっと最高の毎日になりますように！ (๑•̀ㅂ•́)و✧\n`,
-    ko: `안녕하세요 ☁️ Clovery를 만든 ena예요.\n\n여기서 만나게 되어 너무 기뻐요! 행운과 행복을 모으는 비밀 아지트에 오신 걸 환영해요 🌟\n\n생활 속에 사실 반짝반짝 빛나는 작은 조각들이 잔뜩 숨어 있다는 거 알고 있었나요? 예를 들면：\n\n닫히려던 지하철 문에 딱 맞춰서 탔을 때 🏃💨\n\n커피 주문할 때 직원이 따뜻한 미소를 보내줬을 때 ☕\n\n오늘 구름이 솜사탕처럼 생겼을 때 ☁️\n\nClovery는 매일 일어나지만 쉽게 잊혀지는 이런 「작은 행운」들을 하나씩 저장하기 위해 태어났어요 ^^\n\n부담 갖지 마세요! 긴 글 쓸 필요 없어요. 짧은 한 마디, 이모지, 사진 한 장이라도——「와, 좋았다!」 싶은 순간이라면 기록할 가치가 있어요.\n\n나중에 지치거나 힘들 때 여기 돌아와서 스크롤해 보세요. 내가 항상 이렇게 많은 작은 행운에 둘러싸여 있었다는 걸 발견하게 될 거예요 🍯✨\n\n자, 오늘 첫 번째 작은 행복은 뭔가요? 첫 번째 행운의 별을 Clovery에 저장해 봐요!\n\n오늘도 내일도 앞으로의 모든 날이 최고이길 바라요! (๑•̀ㅂ•́)و✧\n`,
+    en: `Hi there ☁️ I'm Ena, the maker of Clovery.\n\nSo happy you're here! Welcome to this little corner dedicated to collecting good luck and happy moments 🌟\n\nHave you ever noticed that life is actually full of sparkling little fragments? Like:\n\nJust catching the subway doors before they close 🏃💨\n\nThe barista giving you the warmest smile when you order your coffee ☕\n\nOr spotting a cloud shaped exactly like a fluffy marshmallow ☁️\n\nClovery was born to help you collect these small lucky moments that happen every day but are so easy to forget ^^\n\nNo pressure! This isn't about writing essays. Even just one sentence, an emoji, or a photo — if it makes you think "wow, that was nice!" it's worth keeping.\n\nWhen you're feeling down or tired later, come back and scroll through. You'll discover you've been surrounded by so many little lucky moments all along 🍯✨\n\nOkay — what's your first happy little thing today? Store your first lucky star in Clovery!\n\nWishing you an absolutely amazing today, tomorrow, and every day after! (๑•̀ㅂ•́)و✧\n`,
+    zh: `嗨！我是 Clovery 的制作人嗯呐 ( ´ ▽ \` )ﾉ\n\n超级开心能在这里遇到你！欢迎来到这个专门收集好运和幸福的秘密基地 🌟\n\n你有没有发现，生活里其实藏着好多好多亮晶晶的小碎片？比如：\n\n刚好赶上即将关闭的地铁门 🏃💨\n\n买咖啡的时候，店员对你露出了很治愈的微笑 (o^^o) ☕\n\n亦或是今天的云朵形状特别像一只棉花糖 ☁️\n\nClovery 的诞生，就是希望能陪你一起，把这些每天发生、却很容易被忘掉的「小幸运」一件件存起来 ^^\n\n不要有压力！这里不是要你写长篇大论的作文。哪怕只是简简单单的一句话、一个表情、或者拍一张照片，只要让你觉得「哇，真好呀！」，它就值得被好好收藏～\n\n当你以后遇到沮丧或者累了的时候，就回这里翻一翻。你会发现，原来自己一直都被这么多小幸运包围着呢 🍯✨\n\n好啦，今天你的第一件开心小事是什么呢？把你的第一颗幸运星存进 Clovery 吧！\n\n祝你今天、明天、未来的每一天都过得超级无敌棒！ (๑•̀ㅂ•́)و✧\n`,
+    ja: `こんにちは ☁️ Clovery を作った Ena です。\n\nここで出会えてとっても嬉しいです！幸運と幸せを集める秘密基地へようこそ 🌟\n\n生活の中には実はキラキラした小さな欠片がたくさん隠れていることに気づいてますか？たとえば：\n\n閉まりそうな電車のドアにギリギリ間に合った 🏃💨\n\nコーヒーを注文したとき、店員さんが癒しの笑顔を見せてくれた ☕\n\n今日の雲がマシュマロにそっくりだった ☁️\n\nClovery は、毎日起きているのについ忘れてしまう「小さなラッキー」を一つひとつ記録するために生まれました ^^\n\nプレッシャーは不要です！長い文章は必要ありません。一言でも、絵文字でも、写真でも——「わあ、いいな！」と思ったなら、それは残す価値があります。\n\n落ち込んだり疲れたときは、ここに戻ってスクロールしてみてください。ずっとたくさんの小さなラッキーに囲まれていたことに気づくはずです 🍯✨\n\nさあ、今日最初の小さな幸せは何ですか？最初のラッキースターを Clovery に記録しましょう！\n\n今日も明日もずっと最高の毎日になりますように！ (๑•̀ㅂ•́)و✧\n`,
+    ko: `안녕하세요 ☁️ Clovery를 만든 Ena예요.\n\n여기서 만나게 되어 너무 기뻐요! 행운과 행복을 모으는 비밀 아지트에 오신 걸 환영해요 🌟\n\n생활 속에 사실 반짝반짝 빛나는 작은 조각들이 잔뜩 숨어 있다는 거 알고 있었나요? 예를 들면：\n\n닫히려던 지하철 문에 딱 맞춰서 탔을 때 🏃💨\n\n커피 주문할 때 직원이 따뜻한 미소를 보내줬을 때 ☕\n\n오늘 구름이 솜사탕처럼 생겼을 때 ☁️\n\nClovery는 매일 일어나지만 쉽게 잊혀지는 이런 「작은 행운」들을 하나씩 저장하기 위해 태어났어요 ^^\n\n부담 갖지 마세요! 긴 글 쓸 필요 없어요. 짧은 한 마디, 이모지, 사진 한 장이라도——「와, 좋았다!」 싶은 순간이라면 기록할 가치가 있어요.\n\n나중에 지치거나 힘들 때 여기 돌아와서 스크롤해 보세요. 내가 항상 이렇게 많은 작은 행운에 둘러싸여 있었다는 걸 발견하게 될 거예요 🍯✨\n\n자, 오늘 첫 번째 작은 행복은 뭔가요? 첫 번째 행운의 별을 Clovery에 저장해 봐요!\n\n오늘도 내일도 앞으로의 모든 날이 최고이길 바라요! (๑•̀ㅂ•́)و✧\n`,
   },
 };
 
@@ -2440,7 +2534,7 @@ const WELCOME_ENTRY_2 = {
   lucky: '为什么我们要记录小幸运？（关于"感恩日记"的魔法）🍀',
   mood: 'lucky',
   text: '',
-  tags: ['来自ena'],
+  tags: ['嗯呐的信'],
   isWelcome: true,
   irenePortrait: IRENE_LOVE_SRC,
   localizedLucky: {
@@ -2456,10 +2550,10 @@ const WELCOME_ENTRY_2 = {
     ko: '왜 작은 행운을 기록할까요? 🍀',
   },
   localizedText: {
-    en: `Hi, it's ena again! ( ´ ▽ \` )ﾉ\n\nToday I want to talk properly about why I made Clovery a place that only records small lucky moments.\n\nIn psychology, there's a wonderfully healing concept called the "gratitude journal." Many scientists and psychologists have run experiments and found that spending just two minutes a day writing down 3 small things that make you think "thank you, this is so lovely!" — after just a few weeks, the happy neurons in your brain become incredibly active! Your brain can even reshape the way it thinks ^^\n\nDoes the word "gratitude" feel a bit formal and grand? \n\nBut in Clovery, we call it "catching small lucky moments." Because ena believes that life isn't only lucky when you get a promotion, buy a house, or achieve something big. On the contrary, what truly heals us is often the tiniest moments:\n\nA long day finally ending, and stepping into a hot bath 🛁\n\nThat pair of shoes you love, finally on sale today 👟✨\n\nOr just spotting the most adorably round-bellied calico cat by the road 🐱\n\nSo what's the point of recording these small lucky things? (๑•̀ㅂ•́)و✧\n\n* It helps you build a "lucky magnetic field": Science shows that once you start actively looking for lucky moments, your eyes become a "happiness radar" — and you'll find that good things around you seem to multiply!\n\n* It's your "low-point antidote": Everyone has those emo days. When you feel like life is awful and the whole world is against you, open Clovery and scroll through the hundreds of happy moments you've saved. They become a thick protective shield, gently reminding you: "Hey, you've actually been loved by this world all along 🍯."\n\n* It helps you sleep better: Try writing down today's small lucky moments just before you close your eyes. Drifting off with the contentment of "today was really good" — even your dreams will taste like sweet strawberries 🍓\n\nSo Clovery isn't a productivity tool for tracking to-dos. It's your very own "happiness bank."\n\nNo matter how busy today gets, let's go harvest some small lucky moments from life together!\n\nWhat happy thing are you going to deposit today? I'll be waiting for your first "deposit" on the next page ^^\n`,
-    zh: `嗨，又是ena呀！( ´ ▽ \` )ﾉ\n\n今天想正式和你聊聊为什么我要把 Clovery 做成一个"只记录小幸运"的地方。\n\n在心理学上，有一个非常治愈的概念叫做"感恩日记"。很多科学家和心理学家做过实验，发现每天只要花两分钟，记下 3 件让你觉得"谢谢，真好呀"的小事，坚持几周后，大脑的快乐神经元就会变得超级活跃！大脑甚至会重塑我们的思维模式 ^^\n\n听到"感恩"这个词，是不是觉得有点严肃和宏大？\n\n但在 Clovery，我们把它叫做"捕捉小幸运"。因为ena觉得，生活不是只有升职加薪、买房买车才叫幸运。恰恰相反，那些真正能治愈我们的，往往是极小的瞬间：\n\n在漫长的一天结束后，洗了一个热水澡 🛁\n\n喜欢的那双鞋子，今天刚好打折了 👟✨\n\n甚至只是今天在路边，看到了一只极其可爱、肚皮圆滚滚的三花猫 🐱\n\n记录这些小幸运，到底有什么好处呢？(๑•̀ㅂ•́)و✧\n\n* 它能帮你建立"好运磁场"： 科学表明，当你开始主动寻找幸运，你的眼睛就像装了"快乐雷达"，你会发现身边的好事竟然越来越多！\n\n* 它是你的"低谷期解药"： 人总有 emo 的时候嘛。当你哪天觉得生活好糟糕、全世界都在和你作对时，打开 Clovery，翻翻以前存下来的几百个快乐瞬间。它们会变成厚厚的防御罩，温柔地提醒你："嘿，其实你一直被这个世界爱着呢 🍯。"\n\n* 它能让你睡个好觉： 试着在闭上眼之前写下今天的小幸运。带着"今天真不错"的满足感睡去，连梦都会是甜甜的草莓味哦 🍓\n\n所以，Clovery 不是一个用来记录"待办事项"的效率工具，它是一座属于你的"快乐银行"。\n\n不管今天有多忙，都跟ena一起，去生活里薅一把小幸运的羊毛吧！\n\n今天，你打算存入哪一件开心事呢？我在下一页等你的第一笔"存款"哦 ^^\n`,
-    ja: `こんにちは、また ena です！( ´ ▽ \` )ﾉ\n\n今日は、なぜ Clovery を「小さなラッキーだけを記録する場所」にしたのか、ちゃんとお話ししたいと思います。\n\n心理学には「感謝日記」という、とても癒しになる概念があります。多くの科学者や心理学者が実験を行った結果、毎日たった 2 分、「ありがとう、本当によかった」と思える小さなことを 3 つ書き留めるだけで、数週間後には脳の幸せニューロンがとても活発になることがわかっています！脳は思考パターンまで塗り替えてしまうんです ^^\n\n「感謝」という言葉、少し堅くて大げさな感じがしませんか？\n\nでも Clovery では、それを「小さなラッキーを捕まえること」と呼んでいます。なぜなら ena は、昇進やマイホームや大きな成果だけが「幸運」じゃないと思っているからです。むしろ本当に私たちを癒してくれるのは、ほんの小さな瞬間です：\n\n長い一日が終わって、お風呂にゆっくり入れた 🛁\n\nずっと気になっていたあの靴が、今日ちょうどセール中だった 👟✨\n\n道端で、お腹がまんまるでびっくりするほどかわいい三毛猫を見かけた 🐱\n\nこういう小さなラッキーを記録すると、どんないいことがあるの？ (๑•̀ㅂ•́)و✧\n\n* 「幸運の磁場」が生まれます： 科学的に証明されています——幸運を積極的に探し始めると、目が「ハッピーレーダー」になって、身の回りの良いことがどんどん増えていくように感じられます！\n\n* 「どん底期の解毒剤」になります： 誰だって落ち込む日はありますよね。生活がひどく感じて、世界中が敵みたいに思える日でも、Clovery を開いて、貯めてきた何百もの幸せな瞬間を見返してみてください。それが厚い盾になって、優しく伝えてくれます：「ねえ、あなたはずっとこの世界に愛されてるんだよ 🍯。」\n\n* ぐっすり眠れるようになります： 目を閉じる前に、今日の小さなラッキーを書いてみてください。「今日は本当によかった」という満足感を抱いて眠ると、夢まで甘いいちご味になるはずです 🍓\n\nだから Clovery は「やること」を管理する効率ツールじゃなくて、あなただけの「幸せ銀行」なんです。\n\nどんなに忙しい日でも、ena と一緒に、生活の中から小さなラッキーを摘み取りに行きましょう！\n\n今日は、どんな幸せを預けますか？次のページであなたの最初の「預け入れ」を待っています ^^\n`,
-    ko: `안녕하세요, 또 ena예요！( ´ ▽ \` )ﾉ\n\n오늘은 왜 Clovery를 "작은 행운만 기록하는 곳"으로 만들었는지 제대로 이야기하고 싶어요.\n\n심리학에는 "감사 일기"라는 정말 치유적인 개념이 있어요. 많은 과학자와 심리학자들이 실험을 통해 발견했는데, 매일 단 2분만 "고마워, 정말 좋았어"라고 느끼는 소소한 일 3가지를 적으면, 몇 주 후에는 뇌의 행복 뉴런이 엄청나게 활성화된대요！뇌는 우리의 사고 패턴까지 바꿔버릴 수 있다고 해요 ^^\n\n"감사"라는 단어, 왠지 좀 딱딱하고 거창하게 느껴지지 않나요？\n\n하지만 Clovery에서는 이걸 "작은 행운 포착"이라고 불러요. 왜냐하면 ena는 승진, 내 집 마련, 큰 성취만이 행운이 아니라고 생각하거든요. 오히려 우리를 진짜로 치유해 주는 건 아주 작은 순간들이에요：\n\n긴 하루가 끝나고 따뜻한 목욕을 할 수 있었을 때 🛁\n\n좋아하던 그 신발이 오늘 마침 세일 중이었을 때 👟✨\n\n심지어 오늘 길가에서 배가 동그랗게 통통한 너무너무 귀여운 고양이를 봤을 때 🐱\n\n이런 작은 행운들을 기록하면 어떤 점이 좋냐고요？ (๑•̀ㅂ•́)و✧\n\n* 「행운의 자기장」을 만들어요： 과학적으로 증명됐어요——행운을 적극적으로 찾기 시작하면 눈이 「행복 레이더」가 되어서, 주변의 좋은 일들이 점점 더 많아지는 걸 발견하게 돼요！\n\n* 「힘든 시기의 해독제」가 돼요： 누구든 힘든 날은 있잖아요. 어떤 날 생활이 너무 힘들고 온 세상이 나와 싸우는 것 같을 때, Clovery를 열어서 쌓아 둔 수백 개의 행복한 순간들을 넘겨보세요. 그것들이 두꺼운 방어막이 되어 따뜻하게 말해줄 거예요：「있잖아, 사실 넌 계속 이 세상에게 사랑받고 있었던 거야 🍯。」\n\n* 잠을 더 잘 잘 수 있어요： 눈을 감기 직전에 오늘의 작은 행운을 적어보세요. "오늘 정말 좋았다"는 만족감을 안고 잠들면, 꿈도 달콤한 딸기맛이 될 거예요 🍓\n\n그래서 Clovery는 "할 일"을 관리하는 효율 도구가 아니라, 당신만의 「행복 은행」이에요.\n\n오늘이 아무리 바빠도, ena와 함께 생활 속에서 작은 행운을 한 움큼 뽑아 가요！\n\n오늘은 어떤 행복을 저금할 건가요？다음 페이지에서 첫 번째 「입금」을 기다릴게요 ^^\n`,
+    en: `Hi, it's Ena again! ( ´ ▽ \` )ﾉ\n\nToday I want to talk properly about why I made Clovery a place that only records small lucky moments.\n\nIn psychology, there's a wonderfully healing concept called the "gratitude journal." Many scientists and psychologists have run experiments and found that spending just two minutes a day writing down 3 small things that make you think "thank you, this is so lovely!" — after just a few weeks, the happy neurons in your brain become incredibly active! Your brain can even reshape the way it thinks ^^\n\nDoes the word "gratitude" feel a bit formal and grand? \n\nBut in Clovery, we call it "catching small lucky moments." Because Ena believes that life isn't only lucky when you get a promotion, buy a house, or achieve something big. On the contrary, what truly heals us is often the tiniest moments:\n\nA long day finally ending, and stepping into a hot bath 🛁\n\nThat pair of shoes you love, finally on sale today 👟✨\n\nOr just spotting the most adorably round-bellied calico cat by the road 🐱\n\nSo what's the point of recording these small lucky things? (๑•̀ㅂ•́)و✧\n\n* It helps you build a "lucky magnetic field": Science shows that once you start actively looking for lucky moments, your eyes become a "happiness radar" — and you'll find that good things around you seem to multiply!\n\n* It's your "low-point antidote": Everyone has those emo days. When you feel like life is awful and the whole world is against you, open Clovery and scroll through the hundreds of happy moments you've saved. They become a thick protective shield, gently reminding you: "Hey, you've actually been loved by this world all along 🍯."\n\n* It helps you sleep better: Try writing down today's small lucky moments just before you close your eyes. Drifting off with the contentment of "today was really good" — even your dreams will taste like sweet strawberries 🍓\n\nSo Clovery isn't a productivity tool for tracking to-dos. It's your very own "happiness bank."\n\nNo matter how busy today gets, let's go harvest some small lucky moments from life together!\n\nWhat happy thing are you going to deposit today? I'll be waiting for your first "deposit" on the next page ^^\n`,
+    zh: `嗨，又是嗯呐呀！( ´ ▽ \` )ﾉ\n\n今天想正式和你聊聊为什么我要把 Clovery 做成一个"只记录小幸运"的地方。\n\n在心理学上，有一个非常治愈的概念叫做"感恩日记"。很多科学家和心理学家做过实验，发现每天只要花两分钟，记下 3 件让你觉得"谢谢，真好呀"的小事，坚持几周后，大脑的快乐神经元就会变得超级活跃！大脑甚至会重塑我们的思维模式 ^^\n\n听到"感恩"这个词，是不是觉得有点严肃和宏大？\n\n但在 Clovery，我们把它叫做"捕捉小幸运"。因为嗯呐觉得，生活不是只有升职加薪、买房买车才叫幸运。恰恰相反，那些真正能治愈我们的，往往是极小的瞬间：\n\n在漫长的一天结束后，洗了一个热水澡 🛁\n\n喜欢的那双鞋子，今天刚好打折了 👟✨\n\n甚至只是今天在路边，看到了一只极其可爱、肚皮圆滚滚的三花猫 🐱\n\n记录这些小幸运，到底有什么好处呢？(๑•̀ㅂ•́)و✧\n\n* 它能帮你建立"好运磁场"： 科学表明，当你开始主动寻找幸运，你的眼睛就像装了"快乐雷达"，你会发现身边的好事竟然越来越多！\n\n* 它是你的"低谷期解药"： 人总有 emo 的时候嘛。当你哪天觉得生活好糟糕、全世界都在和你作对时，打开 Clovery，翻翻以前存下来的几百个快乐瞬间。它们会变成厚厚的防御罩，温柔地提醒你："嘿，其实你一直被这个世界爱着呢 🍯。"\n\n* 它能让你睡个好觉： 试着在闭上眼之前写下今天的小幸运。带着"今天真不错"的满足感睡去，连梦都会是甜甜的草莓味哦 🍓\n\n所以，Clovery 不是一个用来记录"待办事项"的效率工具，它是一座属于你的"快乐银行"。\n\n不管今天有多忙，都跟嗯呐一起，去生活里薅一把小幸运的羊毛吧！\n\n今天，你打算存入哪一件开心事呢？我在下一页等你的第一笔"存款"哦 ^^\n`,
+    ja: `こんにちは、また Ena です！( ´ ▽ \` )ﾉ\n\n今日は、なぜ Clovery を「小さなラッキーだけを記録する場所」にしたのか、ちゃんとお話ししたいと思います。\n\n心理学には「感謝日記」という、とても癒しになる概念があります。多くの科学者や心理学者が実験を行った結果、毎日たった 2 分、「ありがとう、本当によかった」と思える小さなことを 3 つ書き留めるだけで、数週間後には脳の幸せニューロンがとても活発になることがわかっています！脳は思考パターンまで塗り替えてしまうんです ^^\n\n「感謝」という言葉、少し堅くて大げさな感じがしませんか？\n\nでも Clovery では、それを「小さなラッキーを捕まえること」と呼んでいます。なぜなら Ena は、昇進やマイホームや大きな成果だけが「幸運」じゃないと思っているからです。むしろ本当に私たちを癒してくれるのは、ほんの小さな瞬間です：\n\n長い一日が終わって、お風呂にゆっくり入れた 🛁\n\nずっと気になっていたあの靴が、今日ちょうどセール中だった 👟✨\n\n道端で、お腹がまんまるでびっくりするほどかわいい三毛猫を見かけた 🐱\n\nこういう小さなラッキーを記録すると、どんないいことがあるの？ (๑•̀ㅂ•́)و✧\n\n* 「幸運の磁場」が生まれます： 科学的に証明されています——幸運を積極的に探し始めると、目が「ハッピーレーダー」になって、身の回りの良いことがどんどん増えていくように感じられます！\n\n* 「どん底期の解毒剤」になります： 誰だって落ち込む日はありますよね。生活がひどく感じて、世界中が敵みたいに思える日でも、Clovery を開いて、貯めてきた何百もの幸せな瞬間を見返してみてください。それが厚い盾になって、優しく伝えてくれます：「ねえ、あなたはずっとこの世界に愛されてるんだよ 🍯。」\n\n* ぐっすり眠れるようになります： 目を閉じる前に、今日の小さなラッキーを書いてみてください。「今日は本当によかった」という満足感を抱いて眠ると、夢まで甘いいちご味になるはずです 🍓\n\nだから Clovery は「やること」を管理する効率ツールじゃなくて、あなただけの「幸せ銀行」なんです。\n\nどんなに忙しい日でも、Ena と一緒に、生活の中から小さなラッキーを摘み取りに行きましょう！\n\n今日は、どんな幸せを預けますか？次のページであなたの最初の「預け入れ」を待っています ^^\n`,
+    ko: `안녕하세요, 또 Ena예요！( ´ ▽ \` )ﾉ\n\n오늘은 왜 Clovery를 "작은 행운만 기록하는 곳"으로 만들었는지 제대로 이야기하고 싶어요.\n\n심리학에는 "감사 일기"라는 정말 치유적인 개념이 있어요. 많은 과학자와 심리학자들이 실험을 통해 발견했는데, 매일 단 2분만 "고마워, 정말 좋았어"라고 느끼는 소소한 일 3가지를 적으면, 몇 주 후에는 뇌의 행복 뉴런이 엄청나게 활성화된대요！뇌는 우리의 사고 패턴까지 바꿔버릴 수 있다고 해요 ^^\n\n"감사"라는 단어, 왠지 좀 딱딱하고 거창하게 느껴지지 않나요？\n\n하지만 Clovery에서는 이걸 "작은 행운 포착"이라고 불러요. 왜냐하면 Ena는 승진, 내 집 마련, 큰 성취만이 행운이 아니라고 생각하거든요. 오히려 우리를 진짜로 치유해 주는 건 아주 작은 순간들이에요：\n\n긴 하루가 끝나고 따뜻한 목욕을 할 수 있었을 때 🛁\n\n좋아하던 그 신발이 오늘 마침 세일 중이었을 때 👟✨\n\n심지어 오늘 길가에서 배가 동그랗게 통통한 너무너무 귀여운 고양이를 봤을 때 🐱\n\n이런 작은 행운들을 기록하면 어떤 점이 좋냐고요？ (๑•̀ㅂ•́)و✧\n\n* 「행운의 자기장」을 만들어요： 과학적으로 증명됐어요——행운을 적극적으로 찾기 시작하면 눈이 「행복 레이더」가 되어서, 주변의 좋은 일들이 점점 더 많아지는 걸 발견하게 돼요！\n\n* 「힘든 시기의 해독제」가 돼요： 누구든 힘든 날은 있잖아요. 어떤 날 생활이 너무 힘들고 온 세상이 나와 싸우는 것 같을 때, Clovery를 열어서 쌓아 둔 수백 개의 행복한 순간들을 넘겨보세요. 그것들이 두꺼운 방어막이 되어 따뜻하게 말해줄 거예요：「있잖아, 사실 넌 계속 이 세상에게 사랑받고 있었던 거야 🍯。」\n\n* 잠을 더 잘 잘 수 있어요： 눈을 감기 직전에 오늘의 작은 행운을 적어보세요. "오늘 정말 좋았다"는 만족감을 안고 잠들면, 꿈도 달콤한 딸기맛이 될 거예요 🍓\n\n그래서 Clovery는 "할 일"을 관리하는 효율 도구가 아니라, 당신만의 「행복 은행」이에요.\n\n오늘이 아무리 바빠도, Ena와 함께 생활 속에서 작은 행운을 한 움큼 뽑아 가요！\n\n오늘은 어떤 행복을 저금할 건가요？다음 페이지에서 첫 번째 「입금」을 기다릴게요 ^^\n`,
   },
 };
 
@@ -2488,52 +2582,52 @@ function weekdayName(iso, lang) {
 // ── Irene's milestone messages — one per 4-entry clover formation ──
 const MILESTONE_MSGS = {
   zh: [
-    { badge:'第一朵四叶草 🌿', msg:'哇！你种下了第一朵四叶草！\nena说：好运已经在路上啦 ✨' },
+    { badge:'第一朵四叶草 🌿', msg:'哇！你种下了第一朵四叶草！\n嗯呐说：好运已经在路上啦 ✨' },
     { badge:'双倍奶茶好运 ☕', msg:'恭喜你，解锁了「双倍奶茶好运」！^^\n继续记录，好运还会加倍哦～' },
     { badge:'春日阳光加持 ☀️', msg:'第三朵！你走在阳光里 ☀️\n感谢你把每件小事都好好留了下来' },
     { badge:'晴天彩虹特权 🌈', msg:'四朵！这是属于你的幸运彩虹 🌈\n你比你想的更幸运哟' },
-    { badge:'猫猫认证好运 🐱', msg:'五朵！猫猫亲自认证你的好运来临 🐱\nena送你大大的鼓励！' },
+    { badge:'猫猫认证好运 🐱', msg:'五朵！猫猫亲自认证你的好运来临 🐱\n嗯呐送你大大的鼓励！' },
     { badge:'超级无敌幸运 🌟', msg:'六朵！你已经是「超级幸运收集家」啦！\n宇宙都在为你应援 🌟' },
     { badge:'七彩气泡幸运 🫧', msg:'七朵！愿你的生活永远像气泡饮料一样\n充满惊喜和快乐 🫧' },
-    { badge:'八倍好运滚滚来 🎱', msg:'八朵！八八大发，好运滚滚来～\nena已替你提前庆祝！🎉' },
+    { badge:'八倍好运滚滚来 🎱', msg:'八朵！八八大发，好运滚滚来～\n嗯呐已替你提前庆祝！🎉' },
     { badge:'永恒幸运草园 🏡', msg:'九朵！你的幸运草园越来越茂盛了\n每一条记录都是种下的一粒种子 🌱' },
-    { badge:'十全十美好运 ✨', msg:'十朵！「十全十美」成就解锁！\n你真的太厉害了，ena超级骄傲！(๑•̀ㅂ•́)و✧' },
+    { badge:'十全十美好运 ✨', msg:'十朵！「十全十美」成就解锁！\n你真的太厉害了，嗯呐超级骄傲！(๑•̀ㅂ•́)و✧' },
   ],
   en: [
-    { badge:'First Clover! 🌿', msg:'You grew your very first clover! 🌿\nena says: good luck is already on its way ✨' },
+    { badge:'First Clover! 🌿', msg:'You grew your very first clover! 🌿\nEna says: good luck is already on its way ✨' },
     { badge:'Double Luck ☕', msg:'Unlocked "Double Coffee Luck"! ^^\nKeep going, the luck just keeps multiplying~' },
     { badge:'Sunshine Mode ☀️', msg:'Third formation! You\'re walking in sunshine ☀️\nThank you for treasuring each little moment' },
     { badge:'Rainbow Day 🌈', msg:'Four clovers! This is your very own lucky rainbow 🌈\nYou\'re luckier than you think!' },
-    { badge:'Cat Luck Certified 🐱', msg:'Five! A cat personally certified your good luck 🐱\nena sends you a huge cheer!' },
+    { badge:'Cat Luck Certified 🐱', msg:'Five! A cat personally certified your good luck 🐱\nEna sends you a huge cheer!' },
     { badge:'Super Lucky! 🌟', msg:'Six! You are officially a "Super Lucky Collector"!\nThe universe is cheering for you 🌟' },
     { badge:'Lucky Bubble 🫧', msg:'Seven clovers! May your life always sparkle\nwith delightful surprises! 🫧' },
-    { badge:'Lucky ×8 🎱', msg:'Eight! All the good luck is rolling your way~\nena is celebrating early for you! 🎉' },
+    { badge:'Lucky ×8 🎱', msg:'Eight! All the good luck is rolling your way~\nEna is celebrating early for you! 🎉' },
     { badge:'Clover Garden 🏡', msg:'Nine clovers! Your lucky meadow is blooming.\nEvery entry is a seed you planted 🌱' },
-    { badge:'Perfect Ten ✨', msg:'Ten! "Perfect score" achievement unlocked!\nYou\'re truly amazing — ena is so proud! (๑•̀ㅂ•́)و✧' },
+    { badge:'Perfect Ten ✨', msg:'Ten! "Perfect score" achievement unlocked!\nYou\'re truly amazing — Ena is so proud! (๑•̀ㅂ•́)و✧' },
   ],
   ja: [
-    { badge:'最初の四つ葉 🌿', msg:'最初の四つ葉を育てました！🌿\nena より：ラッキーはもう向かっています ✨' },
+    { badge:'最初の四つ葉 🌿', msg:'最初の四つ葉を育てました！🌿\nEna より：ラッキーはもう向かっています ✨' },
     { badge:'ダブルラッキー ☕', msg:'「ダブルコーヒーラッキー」解除！^^\n続けると、ラッキーがどんどん増えます～' },
     { badge:'サンシャイン ☀️', msg:'三つ目！あなたは日差しの中を歩いています ☀️\n小さな瞬間を残してくれてありがとう' },
     { badge:'虹の特権 🌈', msg:'四つ！これはあなただけの幸運の虹 🌈\nあなたは思っているより幸運ですよ！' },
-    { badge:'ねこ認定ラッキー 🐱', msg:'五つ！猫があなたのラッキーを認定しました 🐱\nena より大きな応援を送ります！' },
+    { badge:'ねこ認定ラッキー 🐱', msg:'五つ！猫があなたのラッキーを認定しました 🐱\nEna より大きな応援を送ります！' },
     { badge:'スーパーラッキー 🌟', msg:'六つ！「超ラッキーコレクター」認定！\n宇宙があなたを応援しています 🌟' },
     { badge:'ラッキーバブル 🫧', msg:'七つ！あなたの人生がいつも泡みたいに\n楽しい驚きでいっぱいでありますように 🫧' },
-    { badge:'8倍ラッキー 🎱', msg:'八つ！ラッキーが転がり込んできています～\nena が先に祝ってます！🎉' },
+    { badge:'8倍ラッキー 🎱', msg:'八つ！ラッキーが転がり込んできています～\nEna が先に祝ってます！🎉' },
     { badge:'クローバー庭園 🏡', msg:'九つ！あなたのラッキー庭園が育っています\nすべての記録は植えた種です 🌱' },
-    { badge:'パーフェクト ✨', msg:'十つ！「パーフェクト」達成！\nあなたは素晴らしい、ena が誇りに思います！(๑•̀ㅂ•́)و✧' },
+    { badge:'パーフェクト ✨', msg:'十つ！「パーフェクト」達成！\nあなたは素晴らしい、Ena が誇りに思います！(๑•̀ㅂ•́)و✧' },
   ],
   ko: [
-    { badge:'첫 번째 클로버 🌿', msg:'첫 번째 네잎클로버를 키웠어요! 🌿\nena 말: 행운이 벌써 오고 있어요 ✨' },
+    { badge:'첫 번째 클로버 🌿', msg:'첫 번째 네잎클로버를 키웠어요! 🌿\nEna 말: 행운이 벌써 오고 있어요 ✨' },
     { badge:'더블 행운 ☕', msg:'「더블 커피 행운」 해금! ^^\n계속 기록하면 행운도 배가 돼요~' },
     { badge:'햇살 모드 ☀️', msg:'세 번째! 당신은 햇살 속을 걷고 있어요 ☀️\n작은 순간들을 소중히 간직해 줘서 고마워요' },
     { badge:'무지개 특권 🌈', msg:'네 개! 이건 당신만의 행운의 무지개예요 🌈\n생각보다 더 행운아랍니다!' },
-    { badge:'고양이 인증 행운 🐱', msg:'다섯 개! 고양이가 직접 행운을 인증했어요 🐱\nena가 응원을 보내요!' },
+    { badge:'고양이 인증 행운 🐱', msg:'다섯 개! 고양이가 직접 행운을 인증했어요 🐱\nEna가 응원을 보내요!' },
     { badge:'슈퍼 럭키 🌟', msg:'여섯 개! 「슈퍼 행운 수집가」 인증!\n우주가 당신을 응원하고 있어요 🌟' },
     { badge:'럭키 버블 🫧', msg:'일곱 개! 당신의 삶이 항상 버블처럼\n즐거운 놀라움으로 가득하길 🫧' },
-    { badge:'8배 행운 🎱', msg:'여덟 개! 행운이 마구 굴러오고 있어요~\nena가 미리 축하해요! 🎉' },
+    { badge:'8배 행운 🎱', msg:'여덟 개! 행운이 마구 굴러오고 있어요~\nEna가 미리 축하해요! 🎉' },
     { badge:'클로버 정원 🏡', msg:'아홉 개! 당신의 행운 정원이 무성해지고 있어요\n모든 기록은 심은 씨앗이에요 🌱' },
-    { badge:'퍼펙트 텐 ✨', msg:'열 개! 「퍼펙트」 달성!\n당신은 정말 대단해요 — ena가 너무 자랑스러워요! (๑•̀ㅂ•́)و✧' },
+    { badge:'퍼펙트 텐 ✨', msg:'열 개! 「퍼펙트」 달성!\n당신은 정말 대단해요 — Ena가 너무 자랑스러워요! (๑•̀ㅂ•́)و✧' },
   ],
 };
 
@@ -2546,10 +2640,10 @@ const IRENE_DAY_MSGS = {
     '加油！你比自己想象的要厉害得多 💪 (ง •_•)ง',
     '小幸运已经在来的路上了，等着你发现！🍀 (✿◠‿◠)',
     '今天的你，闪闪发光！☀️ ヽ(✿ﾟ▽ﾟ)ノ',
-    '不管遇到什么，ena都在这里陪你 💚 (´｡• ᵕ •｡`)',
+    '不管遇到什么，嗯呐都在这里陪你 💚 (´｡• ᵕ •｡`)',
     '把今天的小幸运记下来，未来的你会感谢现在的你 🌟 ◝(⁰▿⁰)◜',
     '深呼吸，今天也一定可以的！ヾ(≧▽≦*)o',
-    '你的努力ena都看见了，真的很棒 🥹 (´•ω•`)',
+    '你的努力嗯呐都看见了，真的很棒 🥹 (´•ω•`)',
   ],
   en: [
     "You're already amazing — today will be great too! ✨ (๑•̀ㅂ•́)و✧",
@@ -2558,10 +2652,10 @@ const IRENE_DAY_MSGS = {
     "You've got this! You're stronger than you think 💪 (ง •_•)ง",
     "Your lucky moments are already heading your way — keep watch! 🍀 (✿◠‿◠)",
     "You're absolutely glowing today! ☀️ ヽ(✿ﾟ▽ﾟ)ノ",
-    "Whatever happens, ena is right here with you 💚 (´｡• ᵕ •｡`)",
+    "Whatever happens, Ena is right here with you 💚 (´｡• ᵕ •｡`)",
     "Write today's lucky moment — future you will thank present you 🌟 ◝(⁰▿⁰)◜",
     "Take a breath, you've got this! ヾ(≧▽≦*)o",
-    "ena sees how hard you're trying. You're doing great 🥹 (´•ω•`)",
+    "Ena sees how hard you're trying. You're doing great 🥹 (´•ω•`)",
   ],
   ja: [
     '今日もがんばってね！もう十分すごいよ ✨ (๑•̀ㅂ•́)و✧',
@@ -2570,10 +2664,10 @@ const IRENE_DAY_MSGS = {
     'いけるよ！自分が思うより強いんだから 💪 (ง •_•)ง',
     '小さなラッキーはもうそこに向かってるよ〜 見つけてね！🍀 (✿◠‿◠)',
     '今日のあなたはキラキラしてる！☀️ ヽ(✿ﾟ▽ﾟ)ノ',
-    'どんなことがあっても、ena はここにいるよ 💚 (´｡• ᵕ •｡`)',
+    'どんなことがあっても、Ena はここにいるよ 💚 (´｡• ᵕ •｡`)',
     '今日のラッキーを書いてね — 未来の自分が感謝するよ 🌟 ◝(⁰▿⁰)◜',
     '深呼吸して、今日もきっとうまくいく！ヾ(≧▽≦*)o',
-    'がんばってるの、ena にはわかるよ。本当にえらいよ 🥹 (´•ω•`)',
+    'がんばってるの、Ena にはわかるよ。本当にえらいよ 🥹 (´•ω•`)',
   ],
   ko: [
     '오늘도 잘 지내요! 이미 충분히 대단해요 ✨ (๑•̀ㅂ•́)و✧',
@@ -2582,38 +2676,38 @@ const IRENE_DAY_MSGS = {
     '할 수 있어요! 생각보다 훨씬 강하니까요 💪 (ง •_•)ง',
     '작은 행운이 벌써 오고 있어요 — 찾아보세요! 🍀 (✿◠‿◠)',
     '오늘의 당신은 반짝반짝 빛나요! ☀️ ヽ(✿ﾟ▽ﾟ)ノ',
-    '무슨 일이 있어도 ena가 여기 있어요 💚 (´｡• ᵕ •｡`)',
+    '무슨 일이 있어도 Ena가 여기 있어요 💚 (´｡• ᵕ •｡`)',
     '오늘의 행운을 기록해요 — 미래의 당신이 고마워할 거예요 🌟 ◝(⁰▿⁰)◜',
     '숨 한 번 쉬고, 오늘도 잘 될 거예요! ヾ(≧▽≦*)o',
-    '열심히 하고 있는 거 ena가 다 알아요. 정말 잘하고 있어요 🥹 (´•ω•`)',
+    '열심히 하고 있는 거 Ena가 다 알아요. 정말 잘하고 있어요 🥹 (´•ω•`)',
   ],
 };
 const IRENE_NIGHT_MSGS = {
   zh: [
     '已经这么晚啦！快点去睡觉，明天的小幸运还等着你记录呢 🌙 (ˇ▼ˇ)',
     '熬夜不乖哦！好好休息一下，明天更有力气找小幸运！💤 (。-ω-)zzZ',
-    '不许熬夜！ena要生气了~ 好好睡觉，好运才能蓄满 🌛 (＃`Д´)',
+    '不许熬夜！嗯呐要生气了~ 好好睡觉，好运才能蓄满 🌛 (＃`Д´)',
     '夜深了，带着今天的小幸运去做个甜甜的梦吧 🍓 (✿˘◡˘✿)',
     '哟，夜猫子！但说真的……快去睡！好运需要好眠来充电 🌙 ヾ(⌐■_■)ノ♪',
   ],
   en: [
     "It's so late — go to sleep! Lucky moments need well-rested eyes 🌙 (ˇ▼ˇ)",
     "No staying up late! Rest well and tomorrow brings even more luck 💤 (。-ω-)zzZ",
-    "Hey! You need sleep! ena commands it! Lucky moments recharge overnight 🌛 (＃`Д´)",
+    "Hey! You need sleep! Ena commands it! Lucky moments recharge overnight 🌛 (＃`Д´)",
     "Sleep time! Drift off with today's happy moments and dream sweetly 🍓 (✿˘◡˘✿)",
     "Night owl detected! But seriously... go sleep! Good luck needs good rest 🌙 ヾ(⌐■_■)ノ♪",
   ],
   ja: [
     'もうこんな時間！早く寝てね！ラッキーには元気が必要だよ 🌙 (ˇ▼ˇ)',
     '夜更かしはだめ！ゆっくり休んで、明日もラッキーいっぱいにしよう 💤 (。-ω-)zzZ',
-    'ちょっと！もう寝ないと！ena が怒るよ〜 ラッキーは眠れば充電されるんだから 🌛 (＃`Д´)',
+    'ちょっと！もう寝ないと！Ena が怒るよ〜 ラッキーは眠れば充電されるんだから 🌛 (＃`Д´)',
     '寝る時間だよ！今日の幸せを抱きしめて、甘い夢を見てね 🍓 (✿˘◡˘✿)',
     '夜更かしさんだ！でも本当に……もう寝て！幸運は睡眠で充電されるんだから 🌙 ヾ(⌐■_■)ノ♪',
   ],
   ko: [
     '이렇게 늦었는데 얼른 자요! 행운을 찾으려면 원기가 필요해요 🌙 (ˇ▼ˇ)',
     '밤새면 안 돼요! 잘 자고 내일 더 많은 행운을 찾아요 💤 (。-ω-)zzZ',
-    '야! 얼른 자야 해요! ena가 화낼 거예요~ 행운은 자면서 충전돼요 🌛 (＃`Д´)',
+    '야! 얼른 자야 해요! Ena가 화낼 거예요~ 행운은 자면서 충전돼요 🌛 (＃`Д´)',
     '잘 시간이에요! 오늘의 행복을 안고 달콤한 꿈 꿔요 🍓 (✿˘◡˘✿)',
     '야행성이네요! 하지만 진짜로... 자요! 행운에는 좋은 잠이 필요해요 🌙 ヾ(⌐■_■)ノ♪',
   ],
@@ -2646,9 +2740,9 @@ function parseReminderTime(str) {
 
 const NOTIF_STRINGS = {
   zh: {
-    dailyTitle: 'ena来催你写日记啦 (◕‿◕✿)',
-    dailyBody:  '今天遇到什么小幸运了吗？快来告诉ena吧～ 🍀',
-    weeklyTitle:'ena想和你一起回顾这一周 (｡♥‿♥｡)',
+    dailyTitle: '嗯呐来催你写日记啦 (◕‿◕✿)',
+    dailyBody:  '今天遇到什么小幸运了吗？快来告诉嗯呐吧～ 🍀',
+    weeklyTitle:'嗯呐想和你一起回顾这一周 (｡♥‿♥｡)',
     weeklyBody: '这周发生了好多事吧？一起翻翻记录看看～ ✨',
   },
   en: {
@@ -3035,7 +3129,7 @@ function DiaryPageCard({ entry, theme, lang, onClick, animDelay }) {
   const sc = SEASONS[season];
   const wday = weekdayName(entry.date, lang);
   const dateStr = (lang==='zh'||lang==='ja') ? `${m}月${d}日` : lang==='ko' ? `${m}월 ${d}일` : `${i.mons[m-1]} ${d}`;
-  const IRENE_TAGS = ['来自Irene','from Irene','Ireneより','Irene의 편지','来自ena','来自嗯呐','嗯呐的信','来自ena的信','from ena',"ena's letters",'enaより','enaの手紙','ena의 편지'];
+  const IRENE_TAGS = ['来自Irene','来自Ena','from Ena',"Ena's letters",'Enaより','Enaの手紙','Ena의 편지들','Ena의 편지','from Irene','Ireneより','Irene의 편지','来自ena','来自嗯呐','嗯呐的信','来自ena的信','來自ena的信','from ena',"ena's letters",'enaより','enaの手紙','ena의 편지'];
   const userTags = (entry.tags||[]).filter(t => !IRENE_TAGS.includes(t));
   const paperBg = theme._dark ? '#1E1C18' : '#FDFBF7';
   const inkColor = theme._dark ? '#E8E4DC' : '#2A2826';
@@ -3213,7 +3307,7 @@ function CalendarScreen({entries, onOpenEntry, onWrite, onSearch, theme, lang, t
   const allTags = React.useMemo(() => {
     const freq = {};
     entries.forEach(e => (e.tags||[]).forEach(t => { freq[t] = (freq[t]||0) + 1; }));
-    const ireneTags = ['来自Irene','from Irene','Ireneより','Irene의 편지','来自ena','来自嗯呐','嗯呐的信','来自ena的信','from ena',"ena's letters",'enaより','enaの手紙','ena의 편지','ena의 편지들'];
+    const ireneTags = ['来自Irene','来自Ena','from Ena',"Ena's letters",'Enaより','Enaの手紙','Ena의 편지들','Ena의 편지','from Irene','Ireneより','Irene의 편지','来自ena','来自嗯呐','嗯呐的信','来自ena的信','來自ena的信','from ena',"ena's letters",'enaより','enaの手紙','ena의 편지','ena의 편지들'];
     const ireneTag  = Object.keys(freq).find(t => ireneTags.includes(t));
     const userOnly = Object.entries(freq).filter(([t]) => !ireneTags.includes(t));
     const all = ireneTag ? [[ireneTag, freq[ireneTag]], ...userOnly] : userOnly;
@@ -3266,7 +3360,7 @@ function CalendarScreen({entries, onOpenEntry, onWrite, onSearch, theme, lang, t
 
   // List shown below: no filter = current month; tag filter = current month + that tag
   // Exception: irene/嗯呐 tags show all months (they're sparse, month-limiting loses context)
-  const IRENE_TAG_LIST = ['来自Irene','from Irene','Ireneより','Irene의 편지','来自ena','来自嗯呐','嗯呐的信','来自ena的信','from ena',"ena's letters",'enaより','enaの手紙','ena의 편지','ena의 편지들'];
+  const IRENE_TAG_LIST = ['来自Irene','来自Ena','from Ena',"Ena's letters",'Enaより','Enaの手紙','Ena의 편지들','Ena의 편지','from Irene','Ireneより','Irene의 편지','来自ena','来自嗯呐','嗯呐的信','来自ena的信','來自ena的信','from ena',"ena's letters",'enaより','enaの手紙','ena의 편지','ena의 편지들'];
   const listEntries = React.useMemo(() => {
     const isIreneTag = selectedTag && IRENE_TAG_LIST.includes(selectedTag);
     const base = !selectedTag
@@ -4057,7 +4151,7 @@ function HistoryView({ entries, onOpenEntry, theme, lang }) {
             <div style={{borderRadius:16, background:cardBg, boxShadow:cardShad, overflow:'hidden'}}>
               {items.map((e, idx) => {
                 const t = parseEntryTime(e);
-                const userTags = (e.tags||[]).filter(t => !['来自Irene','from Irene','Ireneより','Irene의 편지','来自ena','来自嗯呐','嗯呐的信','来自ena的信','from ena',"ena's letters",'enaより','enaの手紙','ena의 편지','ena의 편지들'].includes(t));
+                const userTags = (e.tags||[]).filter(t => !['来自Irene','来自Ena','from Ena',"Ena's letters",'Enaより','Enaの手紙','Ena의 편지들','Ena의 편지','from Irene','Ireneより','Irene의 편지','来自ena','来自嗯呐','嗯呐的信','来自ena的信','來自ena的信','from ena',"ena's letters",'enaより','enaの手紙','ena의 편지','ena의 편지들'].includes(t));
                 return (
                   <div key={e.id} style={{
                     padding:'11px 14px',
@@ -4340,6 +4434,8 @@ function Stat({label, value, theme}) {
 // SETTINGS SCREEN
 // ═══════════════════════════════════════════════════════════
 function SettingsScreen({entries, theme, onReset, lang, onLangChange, palette, onPaletteChange, dark, onDarkChange, darkAuto, onDarkAutoChange, fontHand, onFontHandChange, onSheet, name, reminderTime, dailyOn, setDailyOn, weeklyOn, setWeeklyOn, homeDisplayMode, onHomeDisplayChange}) {
+  const premiumNow = usePremium();
+  const legacyPalette = getLegacyPalette();
   const i = I18N[lang||'en'];
   const uniqueTagCount = React.useMemo(() =>
     new Set((entries||[]).flatMap(e => e.tags||[])).size,
@@ -4445,13 +4541,15 @@ function SettingsScreen({entries, theme, onReset, lang, onLangChange, palette, o
         </SpringTap>
         {appearOpen==='theme' && (
           <div style={{display:'flex',gap:8,paddingBottom:16}}>
-            {Object.entries(PALETTES).map(([key,p]) => (
-              <SpringTap key={key} onClick={() => { onPaletteChange(key); setAppearOpen(null); }} style={{
+            {Object.entries(PALETTES).map(([key,p]) => { const allowed = isPaletteAllowed(key, premiumNow, legacyPalette); return (
+              <SpringTap key={key} onClick={() => { if (!allowed) { onSheet('subscribe'); return; } onPaletteChange(key); setAppearOpen(null); }} style={{
+                position:'relative',
                 flex:'1 1 0',minWidth:0,padding:'10px 2px',borderRadius:16,
                 background:palette===key?theme.accentSoft:'transparent',
                 border:`1.5px solid ${palette===key?theme.accent:theme.divider}`,
                 display:'flex',flexDirection:'column',alignItems:'center',gap:6,
               }}>
+                {!allowed && <div style={{position:'absolute', top:4, right:4, width:16, height:16, borderRadius:8, background:theme.accent, display:'flex', alignItems:'center', justifyContent:'center'}}><svg width={9} height={9} viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></div>}
                 <div style={{display:'flex',gap:2,alignItems:'center'}}>
                   <div style={{width:8,height:16,borderRadius:'4px 0 0 4px',background:p.accent}}/>
                   <div style={{width:6,height:16,background:p.paper}}/>
@@ -4459,7 +4557,7 @@ function SettingsScreen({entries, theme, onReset, lang, onLangChange, palette, o
                 </div>
                 <div style={{fontSize:14,color:palette===key?theme.accentDark:theme.inkSoft,fontWeight:palette===key?600:400}}>{i.paletteNames?.[key]||p.name}</div>
               </SpringTap>
-            ))}
+            ); })}
           </div>
         )}
         {/* Dark mode */}
@@ -4562,8 +4660,8 @@ function SettingsScreen({entries, theme, onReset, lang, onLangChange, palette, o
           borderTop:`1px solid ${theme.divider}`, gap:12,
         }}>
           <div style={{flex:1}}>
-            <div style={{fontSize:17, color:theme.ink, fontWeight:500}}>{i.subscribeLabel||'Clovery Premium'}</div>
-            <div style={{fontSize:13, color:theme.inkMuted, marginTop:1}}>{i.subscribeDetail||'Unlock all features'}</div>
+            <div style={{fontSize:17, color:theme.ink, fontWeight:500}}>{i.subscribeLabel||premiumText(lang).title}</div>
+            <div style={{fontSize:13, color:theme.inkMuted, marginTop:1}}>{i.subscribeDetail||premiumText(lang).detail}</div>
           </div>
           <div style={{
             padding:'4px 10px', borderRadius:9999, fontSize:12, fontWeight:700,
@@ -4687,8 +4785,10 @@ function LanguagePicker({lang, onSelect, onClose, theme}) {
   );
 }
 
-function ThemeSheet({palette, onPaletteChange, onClose, theme, lang}) {
+function ThemeSheet({palette, onPaletteChange, onClose, onLocked, theme, lang}) {
   const i = I18N[lang||'en'];
+  const premiumNow = usePremium();
+  const legacyPalette = getLegacyPalette();
   const [open, setOpen] = React.useState(false);
   React.useEffect(() => {
     requestAnimationFrame(() => requestAnimationFrame(() => setOpen(true)));
@@ -4716,8 +4816,9 @@ function ThemeSheet({palette, onPaletteChange, onClose, theme, lang}) {
           {i.themeLabel}
         </div>
         <div style={{display:'flex', gap:10, padding:'0 24px 32px'}}>
-          {Object.entries(PALETTES).map(([key, p]) => (
-            <SpringTap key={key} onClick={() => { onPaletteChange(key); close(); }} style={{
+          {Object.entries(PALETTES).map(([key, p]) => { const allowed = isPaletteAllowed(key, premiumNow, legacyPalette); return (
+            <SpringTap key={key} onClick={() => { if (!allowed) { onLocked ? onLocked() : close(); return; } onPaletteChange(key); close(); }} style={{
+              position:'relative',
               flex:1, padding:'12px 6px', borderRadius:16,
               background: palette===key ? theme.accentSoft : 'transparent',
               border:`1.5px solid ${palette===key ? theme.accent : theme.divider}`,
@@ -4732,8 +4833,9 @@ function ThemeSheet({palette, onPaletteChange, onClose, theme, lang}) {
               <div style={{fontSize:13, color: palette===key ? theme.accentDark : theme.inkSoft, fontWeight: palette===key ? 600 : 400, textAlign:'center'}}>
                 {i.paletteNames?.[key] || p.name}
               </div>
+              {!allowed && <div style={{position:'absolute', top:4, right:4, width:16, height:16, borderRadius:8, background:theme.accent, display:'flex', alignItems:'center', justifyContent:'center'}}><svg width={9} height={9} viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></div>}
             </SpringTap>
-          ))}
+          ); })}
         </div>
       </div>
     </div>
@@ -5421,7 +5523,7 @@ function EntryEditor({onClose, onSave, theme, lang, editEntry, initialDate, allE
   const MAX_TAGS = 5;
   const MAX_TAG_LEN = 12;
 
-  const IRENE_TAG_SET = new Set(['来自Irene','from Irene','Ireneより','Irene의 편지','来自ena','来自嗯呐','嗯呐的信','来自ena的信','from ena',"ena's letters",'enaより','enaの手紙','ena의 편지','ena의 편지들']);
+  const IRENE_TAG_SET = new Set(['来自Irene','来自Ena','from Ena',"Ena's letters",'Enaより','Enaの手紙','Ena의 편지들','Ena의 편지','from Irene','Ireneより','Irene의 편지','来自ena','来自嗯呐','嗯呐的信','来自ena的信','來自ena的信','from ena',"ena's letters",'enaより','enaの手紙','ena의 편지','ena의 편지들']);
   const userHistoryTags = React.useMemo(() => {
     if (!allEntries) return [];
     const lastUsed = {};
@@ -6312,7 +6414,7 @@ function SearchOverlay({onClose, entries, onOpenEntry, theme, lang}) {
                 opacity: theme._dark ? 0.7 : 1,
               }}/>
               <div style={{fontSize:18, color:theme.inkSoft, fontFamily:'Gaegu, cursive', marginTop:6}}>
-                {lang==='zh' ? 'ena找不到呢… (•᷄⌓•᷅)' : lang==='ja' ? '見つからないよ… (•᷄⌓•᷅)' : lang==='ko' ? '못 찾겠어요… (•᷄⌓•᷅)' : "Can't find anything… (•᷄⌓•᷅)"}
+                {lang==='zh' ? '嗯呐找不到呢… (•᷄⌓•᷅)' : lang==='ja' ? '見つからないよ… (•᷄⌓•᷅)' : lang==='ko' ? '못 찾겠어요… (•᷄⌓•᷅)' : "Can't find anything… (•᷄⌓•᷅)"}
               </div>
               <div style={{fontSize:14, color:theme.inkMut || theme.inkMuted, marginTop:2}}>
                 {lang==='zh' ? '换个关键词试试？' : lang==='ja' ? '他のキーワードで試してみて？' : lang==='ko' ? '다른 키워드로 검색해 볼까요?' : 'Try a different keyword?'}
@@ -6498,10 +6600,10 @@ function EntryDetail({entry, entries, onClose, theme, lang, onEdit, onDelete, on
                                : lang==='ko' ? '사랑을 담아 ♡'
                                : lang==='ja' ? '愛を込めて ♡'
                                : 'with love ♡';
-              const letterLabel= lang==='zh' ? 'ena的来信'
-                               : lang==='ko' ? 'ena의 편지'
-                               : lang==='ja' ? 'enaからの手紙'
-                               : 'Letter from ena';
+              const letterLabel= lang==='zh' ? '嗯呐的来信'
+                               : lang==='ko' ? 'Ena의 편지'
+                               : lang==='ja' ? 'Enaからの手紙'
+                               : 'Letter from Ena';
 
               return (
                 <div key={e.id} style={{marginBottom:8}}>
@@ -6582,7 +6684,7 @@ function EntryDetail({entry, entries, onClose, theme, lang, onEdit, onDelete, on
                               textAlign:'center', marginTop:5,
                               fontSize:15, color:'#999',
                               fontFamily:'Gaegu, cursive',
-                            }}>ena ♡</div>
+                            }}>{(lang==='zh'||lang==='zh-TW') ? '嗯呐' : 'Ena'} ♡</div>
                           </div>
                           );
                         })()}
@@ -6632,7 +6734,7 @@ function EntryDetail({entry, entries, onClose, theme, lang, onEdit, onDelete, on
                           fontSize:16, fontFamily:'Gaegu, cursive',
                           color: accentClr, fontWeight:700,
                         }}>
-                          {'来自. ena 🍀'}
+                          {'来自. ' + ((lang==='zh'||lang==='zh-TW') ? '嗯呐' : 'Ena') + ' 🍀'}
                         </div>
                         <div style={{
                           fontSize:16, color:theme.inkMuted,
@@ -6681,7 +6783,7 @@ function EntryDetail({entry, entries, onClose, theme, lang, onEdit, onDelete, on
                   const dT = e.text;
                   const eTime = parseEntryTime(e);
                   const moodEmoji = e.mood ? (MOODS.find(m => m.id === e.mood)?.emoji || '') : '';
-                  const userTags = (e.tags||[]).filter(t => !['来自Irene','from Irene','Ireneより','Irene의 편지','来自ena','来自嗯呐','嗯呐的信','来自ena的信','from ena',"ena's letters",'enaより','enaの手紙','ena의 편지','ena의 편지들'].includes(t));
+                  const userTags = (e.tags||[]).filter(t => !['来自Irene','来自Ena','from Ena',"Ena's letters",'Enaより','Enaの手紙','Ena의 편지들','Ena의 편지','from Irene','Ireneより','Irene의 편지','来自ena','来自嗯呐','嗯呐的信','来自ena的信','來自ena的信','from ena',"ena's letters",'enaより','enaの手紙','ena의 편지','ena의 편지들'].includes(t));
                   return (
                     <div key={e.id} style={{
                       padding:'14px 18px 14px',
@@ -6930,7 +7032,7 @@ function EntryDetail({entry, entries, onClose, theme, lang, onEdit, onDelete, on
 }
 
 // ─── Shared bottom-sheet wrapper ──────────────────────────
-function Sheet({onClose, theme, title, children, tallness, full, slideFrom}) {
+function Sheet({onClose, theme, title, children, tallness, full, slideFrom, centerTitle}) {
   const [open, setOpen] = React.useState(false);
   React.useEffect(() => {
     requestAnimationFrame(() => requestAnimationFrame(() => setOpen(true)));
@@ -6966,7 +7068,7 @@ function Sheet({onClose, theme, title, children, tallness, full, slideFrom}) {
           padding: full ? 'calc(var(--sat) + 10px) 20px 10px' : '8px 20px 10px',
           display:'flex', alignItems:'center', justifyContent:'space-between', flexShrink:0
         }}>
-          {full
+          {(full || centerTitle)
             ? <>
                 <div style={{width:32}}/>
                 <div style={{fontSize:19, fontWeight:600, color:theme.ink, textAlign:'center', flex:1}}>{title}</div>
@@ -7075,7 +7177,7 @@ function TagsSheet({entries, onClose, onUpdateEntries, theme, lang, tagOrder: ta
   const newTagRef = React.useRef(null);
   const _ntc = React.useRef(false);
 
-  const IRENE_TAGS = ['来自Irene','from Irene','Ireneより','Irene의 편지','来自ena','来自嗯呐','嗯呐的信','来自ena的信','from ena',"ena's letters",'enaより','enaの手紙','ena의 편지','ena의 편지들'];
+  const IRENE_TAGS = ['来自Irene','来自Ena','from Ena',"Ena's letters",'Enaより','Enaの手紙','Ena의 편지들','Ena의 편지','from Irene','Ireneより','Irene의 편지','来自ena','来自嗯呐','嗯呐的信','来自ena的信','來自ena的信','from ena',"ena's letters",'enaより','enaの手紙','ena의 편지','ena의 편지들'];
 
   const tagCountMap = React.useMemo(() => {
     const tc = {};
@@ -7429,59 +7531,133 @@ function TimePickerSheet({value, onChange, onClose, theme, lang}) {
 
 // ─── Subscription Sheet ────────────────────────────────────
 function SubscriptionSheet({onClose, theme, lang}) {
-  const i = I18N[lang||'en'];
+  const T = premiumText(lang);
+  const premium = usePremium();
   const [selected, setSelected] = React.useState('year');
+  const [products, setProducts] = React.useState({});   // plan -> { price, trialDays }
+  const [loadState, setLoadState] = React.useState('loading'); // loading | ready | failed
+  const [busy, setBusy] = React.useState(null);          // 'buy' | 'restore' | null
+  const [notice, setNotice] = React.useState(null);      // { kind: 'ok'|'error'|'info', text }
+  const bridge = window.webkit?.messageHandlers;
+
+  const loadProducts = React.useCallback(() => {
+    if (!bridge?.fetchPremiumProducts) { setLoadState('failed'); return; }
+    setLoadState('loading');
+    bridge.fetchPremiumProducts.postMessage({});
+  }, []);
+
+  React.useEffect(() => {
+    window._premiumProducts = (loaded, items) => {
+      const map = {};
+      (items || []).forEach(it => { map[it.plan] = { price: it.price, trialDays: it.trialDays || null }; });
+      setProducts(map);
+      setLoadState(loaded && Object.keys(map).length ? 'ready' : 'failed');
+    };
+    window._premiumPurchaseResult = (outcome) => {
+      setBusy(null);
+      if (outcome === 'success') { setNotice(null); Haptic.notification('success'); }
+      else if (outcome === 'pending') setNotice({ kind:'info', text:T.pending });
+      else if (outcome === 'cancelled') setNotice(null);
+      else setNotice({ kind:'error', text:T.buyFail });
+    };
+    window._premiumRestoreResult = (outcome) => {
+      setBusy(null);
+      if (outcome === 'restored') setNotice({ kind:'ok', text:T.restored });
+      else if (outcome === 'notFound') setNotice({ kind:'info', text:T.notFound });
+      else setNotice({ kind:'error', text:T.restoreFail });
+    };
+    loadProducts();
+    bridge?.checkPremium?.postMessage({});
+    return () => { window._premiumProducts = null; window._premiumPurchaseResult = null; window._premiumRestoreResult = null; };
+  }, []);
+
   const plans = [
-    { id:'month',   label: i.subscribeMonth||'$1 / month',   price:'$1',  per: lang==='zh'||lang==='zh-TW'?'月':lang==='ja'?'月':lang==='ko'?'개월':'mo' },
-    { id:'quarter', label: i.subscribeQuarter||'$3 / quarter', price:'$3',  per: lang==='zh'||lang==='zh-TW'?'季度':lang==='ja'?'3ヶ月':lang==='ko'?'분기':'qtr' },
-    { id:'year',    label: i.subscribeYear||'$10 / year',    price:'$10', per: lang==='zh'||lang==='zh-TW'?'年':lang==='ja'?'年':lang==='ko'?'년':'yr', badge: i.subscribeSave||'Best value' },
-  ];
-  const features = i.subscribeFeatures || ['Unlimited entries','Cloud backup','Custom themes','Priority support'];
+    { id:'month',   per:T.month },
+    { id:'quarter', per:T.quarter },
+    { id:'year',    per:T.year, badge:T.best },
+  ].map(p => ({ ...p, info: products[p.id] }));
+  const sel = plans.find(p => p.id === selected);
+  const selInfo = sel && sel.info;
+  const trialDays = selInfo && selInfo.trialDays;
+  const canBuy = loadState === 'ready' && !!selInfo && !busy;
+
+  const buy = () => {
+    if (!canBuy) return;
+    Haptic.impact('medium');
+    setNotice(null); setBusy('buy');
+    bridge.purchasePremium.postMessage({ plan: selected });
+  };
+  const restore = () => {
+    if (busy) return;
+    setNotice(null); setBusy('restore');
+    if (bridge?.restorePremium) bridge.restorePremium.postMessage({});
+    else { setBusy(null); setNotice({ kind:'error', text:T.restoreFail }); }
+  };
+  const expiryText = premium.expires
+    ? new Date(premium.expires).toLocaleDateString(lang === 'zh-TW' ? 'zh-TW' : lang === 'zh' ? 'zh-CN' : lang, { year:'numeric', month:'long', day:'numeric' })
+    : '';
+  const noticeColor = !notice ? theme.inkSoft : notice.kind === 'error' ? '#C0392B' : notice.kind === 'ok' ? theme.accentDark : theme.inkSoft;
+
   return (
-    <Sheet onClose={onClose} theme={theme} title={i.subscribeLabel||'Premium'} tallness="92%">
+    <Sheet onClose={onClose} theme={theme} title={T.title} tallness="92%" centerTitle>
       <div style={{padding:'0 24px 40px', display:'flex', flexDirection:'column', gap:0}}>
         {/* Header clover decoration */}
-        <div style={{textAlign:'center', paddingBottom:16}}>
+        <div style={{display:'flex', flexDirection:'column', alignItems:'center', textAlign:'center', paddingBottom:16}}>
           <Clover size={52} animated animation="breathe"/>
           <div style={{marginTop:8, fontSize:17, color:theme.inkSoft, lineHeight:1.5}}>
-            {i.subscribeDetail||'Unlock all features'}
+            {premium.active ? T.thanks : T.detail}
           </div>
         </div>
-        {/* Plan selector */}
-        <div style={{display:'flex', flexDirection:'column', gap:10, marginBottom:20}}>
-          {plans.map(plan => (
-            <SpringTap key={plan.id} sfx="pop" onClick={() => setSelected(plan.id)} style={{
-              borderRadius:16, padding:'14px 18px',
-              border:`2px solid ${selected===plan.id ? theme.accent : theme.divider}`,
-              background: selected===plan.id ? theme.accentSoft : theme.paper,
-              display:'flex', alignItems:'center', gap:12,
-              transition:'all 200ms',
-            }}>
-              <div style={{
-                width:22, height:22, borderRadius:11, flexShrink:0,
-                border:`2px solid ${selected===plan.id ? theme.accent : theme.inkMuted}`,
-                background: selected===plan.id ? theme.accent : 'transparent',
-                display:'flex', alignItems:'center', justifyContent:'center',
-                transition:'all 200ms',
+
+        {premium.active ? (
+          <div style={{
+            borderRadius:16, padding:'16px 18px', marginBottom:20,
+            border:`2px solid ${theme.accent}`, background:theme.accentSoft,
+          }}>
+            <div style={{fontSize:17, fontWeight:700, color:theme.ink}}>
+              {premium.trial ? T.activeTrial : T.active}
+            </div>
+            {expiryText && <div style={{fontSize:14, color:theme.inkSoft, marginTop:4}}>{T.until(expiryText)}</div>}
+          </div>
+        ) : (
+          <div style={{display:'flex', flexDirection:'column', gap:10, marginBottom:20}}>
+            {plans.map(plan => (
+              <SpringTap key={plan.id} sfx="pop" onClick={() => setSelected(plan.id)} style={{
+                borderRadius:16, padding:'14px 18px',
+                border:`2px solid ${selected===plan.id ? theme.accent : theme.divider}`,
+                background: selected===plan.id ? theme.accentSoft : theme.paper,
+                display:'flex', alignItems:'center', gap:12,
+                transition:'all 200ms', opacity: plan.info || loadState==='loading' ? 1 : 0.5,
               }}>
-                {selected===plan.id && <div style={{width:8,height:8,borderRadius:4,background:'#fff'}}/>}
-              </div>
-              <div style={{flex:1}}>
-                <span style={{fontSize:17, fontWeight:selected===plan.id?700:500, color:theme.ink}}>{plan.label}</span>
-              </div>
-              {plan.badge && (
                 <div style={{
-                  padding:'3px 10px', borderRadius:9999, fontSize:12, fontWeight:700,
-                  background:theme.accent, color:'#fff', letterSpacing:0.3,
-                }}>{plan.badge}</div>
-              )}
-            </SpringTap>
-          ))}
-        </div>
+                  width:22, height:22, borderRadius:11, flexShrink:0,
+                  border:`2px solid ${selected===plan.id ? theme.accent : theme.inkMuted}`,
+                  background: selected===plan.id ? theme.accent : 'transparent',
+                  display:'flex', alignItems:'center', justifyContent:'center',
+                  transition:'all 200ms',
+                }}>
+                  {selected===plan.id && <div style={{width:8,height:8,borderRadius:4,background:'#fff'}}/>}
+                </div>
+                <div style={{flex:1}}>
+                  <span style={{fontSize:17, fontWeight:selected===plan.id?700:500, color:theme.ink}}>
+                    {plan.info ? `${plan.info.price} / ${plan.per}` : `— / ${plan.per}`}
+                  </span>
+                </div>
+                {plan.badge && (
+                  <div style={{
+                    padding:'3px 10px', borderRadius:9999, fontSize:12, fontWeight:700,
+                    background:theme.accent, color:'#fff', letterSpacing:0.3,
+                  }}>{plan.badge}</div>
+                )}
+              </SpringTap>
+            ))}
+          </div>
+        )}
+
         {/* Features list */}
         <div style={{marginBottom:24}}>
-          {features.map((f, idx) => (
-            <div key={idx} style={{display:'flex', alignItems:'center', gap:10, padding:'7px 0', borderBottom: idx < features.length-1 ? `1px solid ${theme.divider}` : 'none'}}>
+          {T.features.map((f, idx) => (
+            <div key={idx} style={{display:'flex', alignItems:'center', gap:10, padding:'7px 0', borderBottom: idx < T.features.length-1 ? `1px solid ${theme.divider}` : 'none'}}>
               <div style={{
                 width:20, height:20, borderRadius:10, background:theme.accentSoft,
                 display:'flex', alignItems:'center', justifyContent:'center', flexShrink:0,
@@ -7494,34 +7670,47 @@ function SubscriptionSheet({onClose, theme, lang}) {
             </div>
           ))}
         </div>
-        {/* CTA */}
-        <SpringTap sfx="pop" onClick={() => {
-          Haptic.notification('success');
-          window.webkit?.messageHandlers?.subscribe?.postMessage({ plan: selected });
-        }} style={{
-          background:theme.accent, borderRadius:16, padding:'17px 24px',
-          textAlign:'center', fontSize:17, fontWeight:700, color:'#fff',
-          letterSpacing:0.3,
-          boxShadow:`0 6px 20px ${theme.accent}55`,
-        }}>
-          {i.subscribeCta||'Start free trial'}
-        </SpringTap>
-        <div style={{display:'flex', justifyContent:'center', gap:24, marginTop:16}}>
-          <SpringTap onClick={() => window.webkit?.messageHandlers?.restorePurchase?.postMessage({})}
-            style={{fontSize:13, color:theme.inkMuted}}>
-            {i.subscribeRestore||'Restore purchase'}
+
+        {notice && (
+          <div style={{textAlign:'center', fontSize:14, color:noticeColor, lineHeight:1.5, marginBottom:12}}>{notice.text}</div>
+        )}
+
+        {premium.active ? (
+          <SpringTap sfx="pop" onClick={() => bridge?.manageSubscription?.postMessage({})} style={{
+            borderRadius:16, padding:'16px 24px', textAlign:'center', fontSize:17, fontWeight:600,
+            color:theme.accentDark, border:`1.5px solid ${theme.accent}`,
+          }}>{T.manage}</SpringTap>
+        ) : loadState === 'failed' ? (
+          <>
+            <div style={{textAlign:'center', fontSize:14, color:theme.inkSoft, lineHeight:1.5, marginBottom:12}}>{T.loadFail}</div>
+            <SpringTap sfx="pop" onClick={loadProducts} style={{
+              borderRadius:16, padding:'16px 24px', textAlign:'center', fontSize:17, fontWeight:600,
+              color:theme.accentDark, border:`1.5px solid ${theme.accent}`,
+            }}>{T.retry}</SpringTap>
+          </>
+        ) : (
+          <SpringTap sfx="pop" onClick={buy} style={{
+            background:theme.accent, borderRadius:16, padding:'17px 24px',
+            textAlign:'center', fontSize:17, fontWeight:700, color:'#fff',
+            letterSpacing:0.3, opacity: canBuy ? 1 : 0.55,
+            boxShadow:`0 6px 20px ${theme.accent}55`,
+          }}>
+            {loadState === 'loading' ? T.loading : busy === 'buy' ? '…' : (trialDays ? T.ctaTrial(trialDays) : T.ctaNoTrial)}
           </SpringTap>
-          <SpringTap onClick={() => window.webkit?.messageHandlers?.openPrivacy?.postMessage({})}
-            style={{fontSize:13, color:theme.inkMuted}}>
-            {i.subscribePrivacy||'Privacy & Terms'}
+        )}
+
+        <div style={{display:'flex', justifyContent:'center', gap:20, marginTop:16, flexWrap:'wrap'}}>
+          <SpringTap onClick={restore} style={{fontSize:13, color:theme.inkMuted, opacity: busy==='restore' ? 0.5 : 1}}>
+            {busy === 'restore' ? '…' : T.restore}
           </SpringTap>
+          <SpringTap onClick={() => bridge?.openPrivacy?.postMessage({})} style={{fontSize:13, color:theme.inkMuted}}>{T.privacy}</SpringTap>
+          <SpringTap onClick={() => bridge?.openTerms?.postMessage({})} style={{fontSize:13, color:theme.inkMuted}}>{T.terms}</SpringTap>
         </div>
-        <div style={{textAlign:'center', marginTop:12, fontSize:11, color:theme.inkMuted, lineHeight:1.5}}>
-          {lang==='zh'||lang==='zh-TW' ? '自动续费，可随时取消。订阅前请确认App Store协议。' :
-           lang==='ja' ? '自動更新。いつでもキャンセル可。' :
-           lang==='ko' ? '자동 갱신, 언제든지 취소 가능。' :
-           'Auto-renews. Cancel anytime. Subject to App Store Terms.'}
-        </div>
+        {!premium.active && selInfo && (
+          <div style={{textAlign:'center', marginTop:12, fontSize:11, color:theme.inkMuted, lineHeight:1.5}}>
+            {T.legal(selInfo.price, sel.per, !!trialDays)}
+          </div>
+        )}
       </div>
     </Sheet>
   );
@@ -7887,7 +8076,7 @@ function WelcomeLetterFlow({ theme, lang, onClose, onName, startStep = 0, onlyFi
   const isOpen    = step === 2 || step === 4;
   const letter    = LETTERS[letterIdx];
 
-  const fromLine    = zh?'来自ena':ko?'ena로부터':ja?'enaより':'From ena';
+  const fromLine    = zh?'来自嗯呐':ko?'Ena로부터':ja?'Enaより':'From Ena';
   const letterLabel = zh?`第 ${letterIdx+1} 封信（共 2 封）`:ko?`편지 ${letterIdx+1} / 2`:ja?`手紙 ${letterIdx+1} / 2`:`Letter ${letterIdx+1} of 2`;
   const openCTA     = zh?'轻触打开信封':ko?'편지 열기':ja?'開封する':'Open the letter';
   const nextCTA     = (step === 2 && !onlyFirst)
@@ -8188,7 +8377,7 @@ function WelcomeLetterFlow({ theme, lang, onClose, onName, startStep = 0, onlyFi
                   </div>
                   <div style={{fontSize:17, fontWeight:700, color:theme.accent,
                     fontFamily:'Gaegu, cursive'}}>
-                    {zh?'爱你的ena ✦':ja?'enaより ✦':ko?'ena가 ✦':'With love, ena ✦'}
+                    {zh?'爱你的嗯呐 ✦':ja?'Enaより ✦':ko?'Ena가 ✦':'With love, Ena ✦'}
                   </div>
                 </div>
                 {/* Signature portrait seal */}
@@ -8774,18 +8963,18 @@ function BoardPaywall({ theme, lang, onClose, onPurchase, onRestore, purchasing,
             {zh ? '今日留言板' : "Today's Board"}
           </div>
 
-          {/* ena message */}
+          {/* Ena message */}
           <div style={{
             background: isDark?'rgba(255,255,255,0.05)':'rgba(0,0,0,0.03)',
             borderRadius:14, padding:'12px 16px', marginBottom:20, textAlign:'left'
           }}>
             <div style={{fontSize:12.5, color:theme.accent, fontWeight:600, marginBottom:4}}>
-              ena ( ´ ▽ ` )ﾉ
+              {zh ? '嗯呐' : 'Ena'} ( ´ ▽ ` )ﾉ
             </div>
             <div style={{fontSize:13.5, color:theme.ink, lineHeight:1.65}}>
               {zh
-                ? `${trialMax} 次免费试用已经用完啦！\nena好开心你喜欢留言板～ 解锁之后可以无限制使用，还能随时保存和分享哦 ✨`
-                : `You've used all ${trialMax} free tries!\nena's so glad you love it~ Unlock for unlimited access and saving anytime ✨`
+                ? `${trialMax} 次免费试用已经用完啦！\n嗯呐好开心你喜欢留言板～ 解锁之后可以无限制使用，还能随时保存和分享哦 ✨`
+                : `You've used all ${trialMax} free tries!\nEna's so glad you love it~ Unlock for unlimited access and saving anytime ✨`
               }
             </div>
           </div>
@@ -9842,14 +10031,14 @@ function IreneOfflineSheet({ theme, lang, onDismiss }) {
 
   const isDark  = theme._dark;
   const src     = variant === 'run' ? IRENE_RUN2_SRC : IRENE_BORED_SRC;
-  const msgRun  = lang==='zh' ? "ena正在努力追踪信号中... 🏃‍♂️💨 (っ•̀ω•́)っ"
+  const msgRun  = lang==='zh' ? "嗯呐正在努力追踪信号中... 🏃‍♂️💨 (っ•̀ω•́)っ"
     : lang==='ja' ? "電波を探してます... 🏃‍♂️💨 (っ•̀ω•́)っ"
     : lang==='ko' ? "신호를 찾고 있어요... 🏃‍♂️💨 (っ•̀ω•́)っ"
-    : "ena is hunting for signal... 🏃‍♂️💨 (っ•̀ω•́)っ";
-  const msgBored= lang==='zh' ? "ena也无语了，网络怎么这么烂嘛... 🙄 🦖 (•᷄⌓•᷅)"
+    : "Ena is hunting for signal... 🏃‍♂️💨 (っ•̀ω•́)っ";
+  const msgBored= lang==='zh' ? "嗯呐也无语了，网络怎么这么烂嘛... 🙄 🦖 (•᷄⌓•᷅)"
     : lang==='ja' ? "ネットワークがひどすぎる... 🙄 🦖 (•᷄⌓•᷅)"
     : lang==='ko' ? "네트워크가 너무 느려요... 🙄 🦖 (•᷄⌓•᷅)"
-    : "ena can't believe this connection... 🙄 🦖 (•᷄⌓•᷅)";
+    : "Ena can't believe this connection... 🙄 🦖 (•᷄⌓•᷅)";
   const text    = variant === 'run' ? msgRun : msgBored;
   const paperBg = isDark ? '#1A2418' : '#FAFDF8';
 
@@ -10158,6 +10347,12 @@ function App() {
   }, []);
 
   const [t, setTweak] = useTweaks(DEFAULTS);
+  const premium = usePremium();
+  const [legacyPalette] = React.useState(() => getLegacyPalette(t.palette));
+  // A premium theme only applies while subscribed (or if the user already had it before subscriptions
+  // existed). The saved choice is kept, so renewing brings it straight back.
+  const effectivePalette = isPaletteAllowed(t.palette, premium, legacyPalette) ? t.palette : PREMIUM_FREE_PALETTE;
+  React.useEffect(() => { window.webkit?.messageHandlers?.checkPremium?.postMessage({}); }, []);
   const [sysDark, setSysDark] = React.useState(() =>
     !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches)
   );
@@ -10169,7 +10364,7 @@ function App() {
     return () => mq.removeEventListener('change', handler);
   }, []);
   const effectiveDark = t.darkAuto ? sysDark : t.dark;
-  const theme = getTheme(t.palette, effectiveDark);
+  const theme = getTheme(effectivePalette, effectiveDark);
   // Keep the page background in step with the theme so window chrome (Mac title bar, rubber-band edges) never shows the khaki default.
   React.useEffect(() => {
     if (theme && theme.bg) {
@@ -10204,8 +10399,8 @@ function App() {
   // Sync welcome-letter tags to current language when lang changes
   React.useEffect(() => {
     if (!lang) return;
-    const iTag = (I18N[lang] && I18N[lang].ireneTag) || '来自ena';
-    const allITags = ['来自Irene','from Irene','Ireneより','Irene의 편지','来自ena','来自嗯呐','嗯呐的信','来自ena的信','from ena',"ena's letters",'enaより','enaの手紙','ena의 편지','ena의 편지들'];
+    const iTag = (I18N[lang] && I18N[lang].ireneTag) || '嗯呐的信';
+    const allITags = ['来自Irene','来自Ena','from Ena',"Ena's letters",'Enaより','Enaの手紙','Ena의 편지들','Ena의 편지','from Irene','Ireneより','Irene의 편지','来自ena','来自嗯呐','嗯呐的信','来自ena的信','來自ena的信','from ena',"ena's letters",'enaより','enaの手紙','ena의 편지','ena의 편지들'];
     setEntries(prev => {
       if (!prev.some(e => e.isWelcome && !(e.tags||[]).includes(iTag))) return prev;
       return prev.map(e => {
@@ -10329,8 +10524,8 @@ function App() {
         }
         // Migration: ensure welcome letters have correct localized tag and sentinel date
         const _iLang = localStorage.getItem('clovery_lang') || 'zh';
-        const _iTag = (I18N[_iLang] && I18N[_iLang].ireneTag) || '来自ena';
-        const _allITags = ['来自Irene','from Irene','Ireneより','Irene의 편지','来自ena','来自嗯呐','嗯呐的信','来自ena的信','from ena',"ena's letters",'enaより','enaの手紙','ena의 편지','ena의 편지들'];
+        const _iTag = (I18N[_iLang] && I18N[_iLang].ireneTag) || '嗯呐的信';
+        const _allITags = ['来自Irene','来自Ena','from Ena',"Ena's letters",'Enaより','Enaの手紙','Ena의 편지들','Ena의 편지','from Irene','Ireneより','Irene의 편지','来自ena','来自嗯呐','嗯呐的信','来自ena的信','來自ena的信','from ena',"ena's letters",'enaより','enaの手紙','ena의 편지','ena의 편지들'];
         parsed.forEach(e => {
           if (e.isWelcome) {
             e.tags = [_iTag, ...(e.tags||[]).filter(t => !_allITags.includes(t))];
@@ -10342,7 +10537,7 @@ function App() {
     } catch(e) {}
     // First real launch: seed only letter 1 — letter 2 is added on 2nd launch
     const _sLang = localStorage.getItem('clovery_lang') || 'zh';
-    const _sTag = (I18N[_sLang] && I18N[_sLang].ireneTag) || '来自ena';
+    const _sTag = (I18N[_sLang] && I18N[_sLang].ireneTag) || '嗯呐的信';
     return [
       { ...WELCOME_ENTRY, tags: [_sTag] },
     ];
@@ -10444,14 +10639,14 @@ function App() {
         try {
           const tw = JSON.parse(localStorage.getItem('clovery_tweak')||'{}');
           msg.widget_font = tw.fontHand || 'Gaegu';
-          msg.widget_palette = tw.palette || 'clover';
+          msg.widget_palette = (isPaletteAllowed(tw.palette, window.CloveryPremium.get(), legacyPalette) ? tw.palette : PREMIUM_FREE_PALETTE) || 'clover';
           msg.widget_dark = tw.darkAuto === false ? (tw.dark ? 'dark' : 'light') : 'auto';
           msg.widget_lang = localStorage.getItem('clovery_lang') || 'zh';
         } catch(e) {}
         window.webkit.messageHandlers.icloud.postMessage(msg);
       }
     } catch(e) {}
-  }, [entries, profileName, t.fontHand, t.palette, t.dark, t.darkAuto, lang]);
+  }, [entries, profileName, t.fontHand, t.palette, premium.active, t.dark, t.darkAuto, lang]);
 
   // iCloud: register callback so Swift can push remote changes into React state
   React.useEffect(() => {
@@ -10679,7 +10874,7 @@ function App() {
         entries={entries}
         theme={theme} onReset={() => setOnboarded(false)}
         lang={lang} onLangChange={setLang}
-        palette={t.palette} onPaletteChange={v => setTweak('palette', v)}
+        palette={effectivePalette} onPaletteChange={v => setTweak('palette', v)}
         dark={effectiveDark} onDarkChange={v => setTweak('dark', v)}
         darkAuto={t.darkAuto} onDarkAutoChange={v => setTweak('darkAuto', v)}
         fontHand={t.fontHand} onFontHandChange={v => setTweak('fontHand', v)}
@@ -10722,7 +10917,7 @@ function App() {
             {settingsSheet==='time'     && <TimePickerSheet  value={reminderTime} onChange={v => { setReminderTime(v); }} onClose={() => setSettingsSheet(null)} theme={theme} lang={lang}/>}
             {settingsSheet==='review'   && <ReviewSheet       onClose={() => setSettingsSheet(null)} theme={theme} lang={lang}/>}
             {settingsSheet==='subscribe' && <SubscriptionSheet onClose={() => setSettingsSheet(null)} theme={theme} lang={lang}/>}
-            {settingsSheet==='theme'    && <ThemeSheet palette={t.palette} onPaletteChange={v => setTweak('palette', v)} onClose={() => setSettingsSheet(null)} theme={theme} lang={lang}/>}
+            {settingsSheet==='theme'    && <ThemeSheet palette={effectivePalette} onPaletteChange={v => setTweak('palette', v)} onLocked={() => setSettingsSheet('subscribe')} onClose={() => setSettingsSheet(null)} theme={theme} lang={lang}/>}
             {settingsSheet==='dark'     && <DarkSheet  dark={effectiveDark} darkAuto={t.darkAuto} onDarkChange={v => setTweak('dark', v)} onDarkAutoChange={v => setTweak('darkAuto', v)} onClose={() => setSettingsSheet(null)} theme={theme} lang={lang}/>}
             {settingsSheet==='font'     && <FontSheet  fontHand={t.fontHand} onFontHandChange={v => setTweak('fontHand', v)} onClose={() => setSettingsSheet(null)} theme={theme} lang={lang}/>}
             {/* FormationCard rendered at root level — above TabBar stacking context */}

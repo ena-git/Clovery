@@ -33,26 +33,26 @@
 | Apple Watch | **仅通过 watchOS SDK 类型检查和 macOS 预览渲染，未在手表模拟器或真机运行**（本机无 watchOS 运行时） |
 | 手表 → iPhone 日记写入 | 在 iPhone 模拟器中用模拟数据验证；真实 WatchConnectivity 配对传输需真机 |
 | 跨设备云同步 | 未验证，见下 |
-| Swift 单元测试（`CloveryTests`，iPhone 模拟器） | 222 个中 217 个通过，5 个失败（见下）；`StoreKitIntegrationTests` 在无签名环境下会卡住，未运行，需在带 StoreKit 配置的 Xcode 里单独跑 |
+| Swift 单元测试（`CloveryTests`，iPhone 模拟器） | 222 个全部通过（1 个 Release 门禁测试在 Debug 下跳过）；`StoreKitIntegrationTests` 在命令行下 `SKTestSession` 无法保存配置文件（`SKInternalErrorDomain Code=3`）而卡住，未运行，需在 Xcode 里用 Cmd+U 单独跑 |
 
 ## 4. 已知问题与风险
 
 1. **生产后端可能未上线**：`api.clovery.cn` 在检查时解析到域名停放页，HTTPS 证书主机名不匹配。正式版必须先登录账号才能进入日记，后端不可用时无法使用。发布前请先确认 `https://api.clovery.cn/v1/health`。
 2. **同步验收全部 `NOT_RUN`**：见 `docs/release/ios-1.1.0-device-acceptance.md`。
-3. **旧 iCloud 同步缺陷（1.0.3 用户反馈来源，1.1.0 账号方案不依赖）**：
-   - 没有注册远程通知，静默推送链路是断的（`CloudKitSync.setupSubscriptionIfNeeded()` 无人调用）；
+3. **旧 iCloud 同步缺陷（1.0.3 的限制，1.1.0 账号方案不依赖）**：
+   - 已上架的 1.0.3 会注册远程通知并建立订阅；本目录的 1.1.0 副本里没有这条链路（`CloudKitSync.setupSubscriptionIfNeeded()` 无人调用），若要保留 iCloud 同步需要补上；
    - 回到前台不拉取 CloudKit；
    - `NSUbiquitousKeyValueStore` 总上限 1MB，超限静默失败；
    - 删除不会同步（设计如此）。
 4. 手表的连续天数按手表上已有的日记计算（手表只缓存最近 60 条），长期连续记录可能少于 iPhone 上的数字。
 5. 手表没有表盘复杂功能。
 
-## 5. 单元测试的 5 个失败（均在账号体系，与小组件/手表/桥接改动无关）
+## 5. 单元测试失败的处理（已修复）
 
-测试文件修改于 8 月，`Config/Debug.xcconfig` 修改于 9 月，均早于本次改动。没有对照基线，因此只能说"看起来是既有问题"，请负责账号模块的同学确认。
+此前 5 个失败均在账号体系，现已处理：
 
-- `AuthenticationReleaseConfigurationTests.testDebugBuildEmbedsCompleteAPIURL`：测试期望 Debug 的 API 为 `http://127.0.0.1:8080`，`Debug.xcconfig` 现在是 `https://api.clovery.cn`；
-- `AuthenticationReleaseConfigurationTests.testReleaseEnvironmentProvidesVerifiedAPIURL`：缺少 `CLOVERY_RELEASE_API_BASE_URL` 环境变量；
-- `AuthenticationAPIClientTests.testRegisterSendsRecoveryCodesAndDevice`：请求体缺少 `recovery_method`；
-- `IOSVerificationFixtureTests.testFixtureMatrixAndFontArgumentsAreStable`：fixture 枚举与测试期望集合不一致；
-- `ProviderVisibilityPolicyTests.testCrossPlatformQuickProviderMatrix`：各平台快捷登录方式与测试期望不一致。
+- `testRegisterSendsRecoveryCodesAndDevice`：设计文档要求注册请求带 `recovery_method: "recovery_codes"`，代码漏了，已在 `RegisterRequest` 补上。**请后端同学确认该字段与服务端契约一致。**
+- `testDebugBuildEmbedsCompleteAPIURL`：Debug 配置现在指向 `https://api.clovery.cn`，测试改为检查 URL 完整（scheme 与 host 都在），不再绑定本地地址。
+- `testReleaseEnvironmentProvidesVerifiedAPIURL`：Debug 构建下跳过；Release 配置或设置 `CLOVERY_RELEASE_API_BASE_URL` 时仍强制检查。
+- `testFixtureMatrixAndFontArgumentsAreStable`：测试补上后来新增的 `provider-signup` 夹具。
+- `testCrossPlatformQuickProviderMatrix`：代码里 iOS 只显示 Apple，Google 的 OAuth 配置（`CLOVERY_GOOGLE_*`）未提供。测试已同步，`ios-1.1.0-device-acceptance.md` 里相应一句也已改。**若要在 iPhone 上显示 Google 登录，需要先提供配置并恢复 `ProviderVisibilityPolicy`。**
