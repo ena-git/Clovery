@@ -1,47 +1,142 @@
 {
-  "identifier" : "C10C3A01-0000-4000-8000-000000000103",
-  "nonRenewingSubscriptions" : [
-
-  ],
-  "products" : [
+  "identifier": "C10C3A01-0000-4000-8000-000000000103",
+  "nonRenewingSubscriptions": [],
+  "products": [
     {
-      "displayPrice" : "6.00",
-      "familyShareable" : false,
-      "internalID" : "C10C3A02-0000-4000-8000-000000000103",
-      "localizations" : [
+      "displayPrice": "6.00",
+      "familyShareable": false,
+      "internalID": "C10C3A02-0000-4000-8000-000000000103",
+      "localizations": [
         {
-          "description" : "Unlock the Clovery Board forever.",
-          "displayName" : "Clovery Board Lifetime",
-          "locale" : "en_US"
+          "description": "Unlock the Clovery Board forever.",
+          "displayName": "Clovery Board Lifetime",
+          "locale": "en_US"
         },
         {
-          "description" : "永久解锁四叶草田功能。",
-          "displayName" : "四叶草田终身版",
-          "locale" : "zh_Hans"
+          "description": "永久解锁四叶草田功能。",
+          "displayName": "四叶草田终身版",
+          "locale": "zh_Hans"
         }
       ],
-      "productID" : "com.clovery.app.board.lifetime",
-      "referenceName" : "Clovery Board Lifetime",
-      "type" : "NonConsumable"
+      "productID": "com.clovery.app.board.lifetime",
+      "referenceName": "Clovery Board Lifetime",
+      "type": "NonConsumable"
     }
   ],
-  "settings" : {
-    "_applicationInternalID" : "com.clovery.app",
-    "_developerTeamID" : "M92TBSSR2R",
-    "_failTransactionsEnabled" : false,
-    "_lastSynchronizedDate" : 0,
-    "_locale" : "zh_CN",
-    "_storefront" : "CHN",
-    "_storeKitErrors" : [
-
-    ],
-    "_timeRate" : 0
+  "settings": {
+    "_applicationInternalID": "com.clovery.app",
+    "_developerTeamID": "M92TBSSR2R",
+    "_failTransactionsEnabled": false,
+    "_lastSynchronizedDate": 0,
+    "_locale": "zh_CN",
+    "_storefront": "CHN",
+    "_storeKitErrors": [],
+    "_timeRate": 0
   },
-  "subscriptionGroups" : [
-
+  "subscriptionGroups": [
+    {
+      "id": "C10C3A10-0000-4000-8000-000000000103",
+      "localizations": [],
+      "name": "Clovery Premium",
+      "subscriptions": [
+        {
+          "adHocOffers": [],
+          "codeOffers": [],
+          "displayPrice": "1.00",
+          "familyShareable": false,
+          "groupNumber": 3,
+          "internalID": "C10C3A21-0000-4000-8000-000000000103",
+          "introductoryOffer": {
+            "internalID": "C10C3A31-0000-4000-8000-000000000103",
+            "paymentMode": "free",
+            "subscriptionPeriod": "P1W"
+          },
+          "localizations": [
+            {
+              "description": "Unlock all Clovery themes.",
+              "displayName": "Clovery Premium Monthly",
+              "locale": "en_US"
+            },
+            {
+              "description": "解锁全部主题配色。",
+              "displayName": "Clovery 高级版 · 月度",
+              "locale": "zh_Hans"
+            }
+          ],
+          "productID": "com.clovery.app.premium.monthly",
+          "recurringSubscriptionPeriod": "P1M",
+          "referenceName": "Clovery Premium Monthly",
+          "subscriptionGroupID": "C10C3A10-0000-4000-8000-000000000103",
+          "type": "RecurringSubscription",
+          "winbackOffers": []
+        },
+        {
+          "adHocOffers": [],
+          "codeOffers": [],
+          "displayPrice": "3.00",
+          "familyShareable": false,
+          "groupNumber": 2,
+          "internalID": "C10C3A22-0000-4000-8000-000000000103",
+          "introductoryOffer": {
+            "internalID": "C10C3A32-0000-4000-8000-000000000103",
+            "paymentMode": "free",
+            "subscriptionPeriod": "P1W"
+          },
+          "localizations": [
+            {
+              "description": "Unlock all Clovery themes.",
+              "displayName": "Clovery Premium Quarterly",
+              "locale": "en_US"
+            },
+            {
+              "description": "解锁全部主题配色。",
+              "displayName": "Clovery 高级版 · 季度",
+              "locale": "zh_Hans"
+            }
+          ],
+          "productID": "com.clovery.app.premium.quarterly",
+          "recurringSubscriptionPeriod": "P3M",
+          "referenceName": "Clovery Premium Quarterly",
+          "subscriptionGroupID": "C10C3A10-0000-4000-8000-000000000103",
+          "type": "RecurringSubscription",
+          "winbackOffers": []
+        },
+        {
+          "adHocOffers": [],
+          "codeOffers": [],
+          "displayPrice": "10.00",
+          "familyShareable": false,
+          "groupNumber": 1,
+          "internalID": "C10C3A23-0000-4000-8000-000000000103",
+          "introductoryOffer": {
+            "internalID": "C10C3A33-0000-4000-8000-000000000103",
+            "paymentMode": "free",
+            "subscriptionPeriod": "P1W"
+          },
+          "localizations": [
+            {
+              "description": "Unlock all Clovery themes.",
+              "displayName": "Clovery Premium Yearly",
+              "locale": "en_US"
+            },
+            {
+              "description": "解锁全部主题配色。",
+              "displayName": "Clovery 高级版 · 年度",
+              "locale": "zh_Hans"
+            }
+          ],
+          "productID": "com.clovery.app.premium.yearly",
+          "recurringSubscriptionPeriod": "P1Y",
+          "referenceName": "Clovery Premium Yearly",
+          "subscriptionGroupID": "C10C3A10-0000-4000-8000-000000000103",
+          "type": "RecurringSubscription",
+          "winbackOffers": []
+        }
+      ]
+    }
   ],
-  "version" : {
-    "major" : 3,
-    "minor" : 0
+  "version": {
+    "major": 3,
+    "minor": 0
   }
 }
