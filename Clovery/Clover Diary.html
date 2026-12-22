@@ -1986,7 +1986,7 @@ const I18N = {
     langOptions:[
       {code:'en',flag:'🇺🇸',name:'English'},
       {code:'zh',flag:'🇨🇳',name:'简体中文'},
-      {code:'zh-TW',flag:'🇹🇼',name:'繁體中文'},
+      {code:'zh-TW',flag:'🇨🇳',name:'繁體中文'},
       {code:'ja',flag:'🇯🇵',name:'日本語'},
       {code:'ko',flag:'🇰🇷',name:'한국어'},
     ],
@@ -2094,7 +2094,7 @@ const I18N = {
     langOptions:[
       {code:'en',flag:'🇺🇸',name:'English'},
       {code:'zh',flag:'🇨🇳',name:'简体中文'},
-      {code:'zh-TW',flag:'🇹🇼',name:'繁體中文'},
+      {code:'zh-TW',flag:'🇨🇳',name:'繁體中文'},
       {code:'ja',flag:'🇯🇵',name:'日本語'},
       {code:'ko',flag:'🇰🇷',name:'한국어'},
     ],
@@ -2200,7 +2200,7 @@ const I18N = {
     langOptions:[
       {code:'en',flag:'🇺🇸',name:'English'},
       {code:'zh',flag:'🇨🇳',name:'简体中文'},
-      {code:'zh-TW',flag:'🇹🇼',name:'繁體中文'},
+      {code:'zh-TW',flag:'🇨🇳',name:'繁體中文'},
       {code:'ja',flag:'🇯🇵',name:'日本語'},
       {code:'ko',flag:'🇰🇷',name:'한국어'},
     ],
@@ -2302,7 +2302,7 @@ const I18N = {
     langOptions:[
       {code:'en',flag:'🇺🇸',name:'English'},
       {code:'zh',flag:'🇨🇳',name:'简体中文'},
-      {code:'zh-TW',flag:'🇹🇼',name:'繁體中文'},
+      {code:'zh-TW',flag:'🇨🇳',name:'繁體中文'},
       {code:'ja',flag:'🇯🇵',name:'日本語'},
       {code:'ko',flag:'🇰🇷',name:'한국어'},
     ],
@@ -2404,7 +2404,7 @@ const I18N = {
     langOptions:[
       {code:'en',flag:'🇺🇸',name:'English'},
       {code:'zh',flag:'🇨🇳',name:'简体中文'},
-      {code:'zh-TW',flag:'🇹🇼',name:'繁體中文'},
+      {code:'zh-TW',flag:'🇨🇳',name:'繁體中文'},
       {code:'ja',flag:'🇯🇵',name:'日本語'},
       {code:'ko',flag:'🇰🇷',name:'한국어'},
     ],
@@ -3902,7 +3902,10 @@ function CloverField({ entries, onOpenEntry, onFormationTap, theme, lang }) {
         })}
       </svg>
 
-      {/* One clover per complete formation */}
+      {/* One clover per complete formation.
+          They are placed inside a plot that sits BELOW the header and ABOVE the tab bar, so no clover can
+          end up hidden behind the Growth/Field toggle (the meadow itself still fills the whole screen). */}
+      <div style={{position:'absolute', left:0, right:0, top:'calc(var(--sat) + 104px)', bottom:96, pointerEvents:'none'}}>
       {layout.map((formation) => (
         <div
           key={formation.formationIdx}
@@ -3915,9 +3918,11 @@ function CloverField({ entries, onOpenEntry, onFormationTap, theme, lang }) {
           style={{
             position:'absolute',
             left:`${formation.x}%`,
-            top:`${formation.y}%`,
+            // the clover hangs above this point, so never let the point sit closer to the top than its own height
+            top:`max(${formation.y}%, ${formation.sizePx + 8}px)`,
             transform:'translateX(-50%) translateY(-100%)',
             cursor:'pointer',
+            pointerEvents:'auto',
             zIndex: Math.round(formation.y),
           }}
         >
@@ -3933,6 +3938,7 @@ function CloverField({ entries, onOpenEntry, onFormationTap, theme, lang }) {
           </div>
         </div>
       ))}
+      </div>
 
       {/* Empty state */}
       {layout.length === 0 && (
@@ -6782,7 +6788,8 @@ function EntryDetail({entry, entries, onClose, theme, lang, onEdit, onDelete, on
                   const dL = e.lucky;
                   const dT = e.text;
                   const eTime = parseEntryTime(e);
-                  const moodEmoji = e.mood ? (MOODS.find(m => m.id === e.mood)?.emoji || '') : '';
+                  // The default 'lucky' mood is just the 🍀 sticker on every entry, which is redundant here; other moods still show.
+                  const moodEmoji = (e.mood && e.mood !== 'lucky') ? (MOODS.find(m => m.id === e.mood)?.emoji || '') : '';
                   const userTags = (e.tags||[]).filter(t => !['来自Irene','来自Ena','from Ena',"Ena's letters",'Enaより','Enaの手紙','Ena의 편지들','Ena의 편지','from Irene','Ireneより','Irene의 편지','来自ena','来自嗯呐','嗯呐的信','来自ena的信','來自ena的信','from ena',"ena's letters",'enaより','enaの手紙','ena의 편지','ena의 편지들'].includes(t));
                   return (
                     <div key={e.id} style={{
@@ -6993,20 +7000,27 @@ function EntryDetail({entry, entries, onClose, theme, lang, onEdit, onDelete, on
               </div>
             )}
 
-            {/* Download button */}
-            <SpringTap
-              onClick={ev => { ev.stopPropagation(); downloadPhoto(photos[index]); }}
-              style={{
-                position:'absolute', top:'env(safe-area-inset-top, 16px)', right:20,
-                width:38, height:38, borderRadius:19,
-                background: photoDownloading ? 'rgba(255,255,255,0.08)' : 'rgba(255,255,255,0.15)',
-                display:'flex', alignItems:'center', justifyContent:'center',
-                transition:'background 200ms',
-              }}>
-              {photoDownloading
-                ? <span style={{fontSize:13, color:'rgba(255,255,255,0.5)'}}>…</span>
-                : <Icon name="download" size={15} color="rgba(255,255,255,0.88)"/>}
-            </SpringTap>
+            {/* Save button — a clear labelled pill right under the photo, within thumb reach */}
+            {(() => {
+              const saveLabel = photoDownloading
+                ? (lang==='zh'?'保存中…':lang==='zh-TW'?'儲存中…':lang==='ja'?'保存中…':lang==='ko'?'저장 중…':'Saving…')
+                : (lang==='zh'?'保存到相册':lang==='zh-TW'?'儲存到相簿':lang==='ja'?'アルバムに保存':lang==='ko'?'앨범에 저장':'Save to Photos');
+              return (
+                <SpringTap
+                  onClick={ev => { ev.stopPropagation(); downloadPhoto(photos[index]); }}
+                  style={{
+                    marginTop: total > 1 ? 18 : 26,
+                    display:'flex', alignItems:'center', gap:8,
+                    padding:'12px 26px', borderRadius:9999,
+                    background: photoDownloading ? 'rgba(255,255,255,0.55)' : 'rgba(255,255,255,0.96)',
+                    boxShadow:'0 6px 20px rgba(0,0,0,0.30)',
+                    transition:'background 200ms',
+                  }}>
+                  <Icon name="download" size={17} color="#2F4A2A"/>
+                  <span style={{fontSize:16, fontWeight:700, color:'#2F4A2A', letterSpacing:0.3}}>{saveLabel}</span>
+                </SpringTap>
+              );
+            })()}
 
             {/* Download feedback toast */}
             {photoDownloadMsg && (
@@ -9645,7 +9659,7 @@ function ShareCardSheet({ entries, allEntries, anchorDate, theme, lang, onClose 
 
         {/* ── Scope: today / week / month ── */}
         <div style={{flex:'0 0 auto', display:'flex', alignItems:'center', justifyContent:'space-between', gap:10, padding:'2px 16px 8px'}}>
-          <div style={{display:'flex', padding:3, gap:2, borderRadius:20,
+          <div style={{display:'flex', flex:'0 0 auto', padding:3, gap:2, borderRadius:20,
             background: isDark?'rgba(255,255,255,0.08)':'rgba(0,0,0,0.06)'}}>
             {[['day',T.rangeDay],['week',T.rangeWeek],['month',T.rangeMonth]].map(([k,label]) => (
               <button key={k} onClick={() => changeRange(k)}
@@ -9656,9 +9670,16 @@ function ShareCardSheet({ entries, allEntries, anchorDate, theme, lang, onClose 
                   transition:'background 160ms, color 160ms'}}>{label}</button>
             ))}
           </div>
-          <div style={{display:'flex', alignItems:'center', gap:9}}>
+          {/* Colour swatches: scroll sideways when they don't all fit; edges fade to hint there is more */}
+          <div className="no-scrollbar" style={{
+            flex:'1 1 0', minWidth:0, display:'flex', alignItems:'center', gap:9,
+            overflowX:'auto', overflowY:'hidden', WebkitOverflowScrolling:'touch', touchAction:'pan-x',
+            padding:'6px 12px', margin:'-6px 0',
+            WebkitMaskImage:'linear-gradient(to right, transparent 0, #000 10px, #000 calc(100% - 14px), transparent 100%)',
+            maskImage:'linear-gradient(to right, transparent 0, #000 10px, #000 calc(100% - 14px), transparent 100%)',
+          }}>
             {SWATCHES.map((color, i) => (
-              <SpringTap key={i} onClick={() => { setBoardColorIdx(i); setSaved(false); }} sfx="pop">
+              <SpringTap key={i} onClick={() => { setBoardColorIdx(i); setSaved(false); }} sfx="pop" style={{flex:'0 0 auto'}}>
                 <div style={{width:22, height:22, borderRadius:'50%', background:color,
                   border: boardColorIdx===i ? `2px solid ${theme.accent}` : '2px solid transparent',
                   outline: boardColorIdx===i ? `1.5px solid ${theme.accent}55` : 'none',

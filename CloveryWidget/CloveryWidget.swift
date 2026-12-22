@@ -1,5 +1,6 @@
 import WidgetKit
 import SwiftUI
+import UIKit
 
 // ═══════════════════════════════════════════
 // MARK: - Data
@@ -96,11 +97,31 @@ struct CD {
         }
     }
 }
+/// A font that falls back through `names` glyph by glyph, like the app's CSS font stack does.
+/// Without it, characters missing from the first font (e.g. Chinese in Gaegu) drop to the plain system font.
+private func cascadingFont(_ names: [String], size: CGFloat) -> Font {
+    guard let first = names.first, UIFont(name: first, size: size) != nil else {
+        return .custom(names.first ?? "", size: size)
+    }
+    let fallbacks = names.dropFirst().map { UIFontDescriptor(fontAttributes: [.name: $0]) }
+    let descriptor = UIFontDescriptor(fontAttributes: [.name: first])
+        .addingAttributes([.cascadeList: fallbacks])
+    return Font(UIFont(descriptor: descriptor, size: size) as CTFont)
+}
+
 func af(_ d:CD,_ sz:CGFloat,bold:Bool=false)->Font{
     if d.fontName == "Serif" { return .system(size:sz,weight:bold ? .semibold:.regular,design:.serif) }
     if d.fontName == "System" { return .system(size:sz,weight:bold ? .bold:.regular,design:.rounded) }
     if d.fontName == "NotoSerifSC" { return .custom(d.ps, size:sz).weight(bold ? .semibold:.regular) }
-    return .custom(bold ? d.psB:d.ps, size:sz)
+    // Same fallback order as the app (see the font stack in Clover Diary.html).
+    let primary = bold ? d.psB : d.ps
+    if d.fontName == "NaiChaTi" {
+        return cascadingFont([primary, "YLHZYS", "Gaegu-Regular", "Yomogi-Regular"], size: sz)
+    }
+    let chain: [String] = d.lang == "zh" ? [primary, "Gaegu-Regular", "Yomogi-Regular"]
+        : d.lang == "ja" ? [primary, "Gaegu-Regular", "YLHZYS"]
+        : [primary, "YLHZYS", "Yomogi-Regular"]
+    return cascadingFont(chain, size: sz)
 }
 
 // ═══════════════════════════════════════════
@@ -152,6 +173,38 @@ struct P{
 // MARK: - Timeline
 // ═══════════════════════════════════════════
 struct CTE:TimelineEntry{let date:Date;let data:CD}
+
+/// Entry for the "look back" widgets: one remembered lucky moment, picked at random.
+struct RTE:TimelineEntry{let date:Date;let data:CD;let pick:DiaryEntry?;let pickIsToday:Bool}
+
+/// Picks a random lucky moment from BEFORE today, and changes the pick every few hours.
+/// With no past entries it falls back to today's, and with none at all the widgets show the "write one" prompt.
+struct RPr:TimelineProvider{
+    static func pick(_ d:CD,avoiding id:String?)->(DiaryEntry?,Bool){
+        let today=CD.tStr()
+        let past=d.entries.filter{($0.date ?? "")<today && !($0.lucky ?? "").isEmpty}
+        if !past.isEmpty{
+            let pool=past.count>1 ? past.filter{$0.id != id} : past
+            return (pool.randomElement(),false)
+        }
+        if let t=d.todayEntries.first(where:{!($0.lucky ?? "").isEmpty}){return (t,true)}
+        return (nil,false)
+    }
+    func placeholder(in c:Context)->RTE{
+        let d=CD.load(); let (e,t)=Self.pick(d,avoiding:nil)
+        return RTE(date:.now,data:d,pick:e,pickIsToday:t)
+    }
+    func getSnapshot(in c:Context,completion:@escaping(RTE)->Void){completion(placeholder(in:c))}
+    func getTimeline(in c:Context,completion:@escaping(Timeline<RTE>)->Void){
+        let d=CD.load(); var out:[RTE]=[]; var last:String?=nil
+        for k in 0..<8{
+            let at=Calendar.current.date(byAdding:.hour,value:k*3,to:.now)!
+            let (e,t)=Self.pick(d,avoiding:last); last=e?.id
+            out.append(RTE(date:at,data:d,pick:e,pickIsToday:t))
+        }
+        completion(Timeline(entries:out,policy:.atEnd))
+    }
+}
 struct CPr:TimelineProvider{
     func placeholder(in c:Context)->CTE{CTE(date:.now,data:.load())}
     func getSnapshot(in c:Context,completion:@escaping(CTE)->Void){completion(CTE(date:.now,data:.load()))}
@@ -248,13 +301,16 @@ struct CloverSprig: View {
 // ═══════════════════════════════════════════
 struct W1: View {
     let d: CD
+    var pick: DiaryEntry? = nil
+    var pickIsToday: Bool = false
     @Environment(\.colorScheme) var cs
     var p: P { P.g(d.palette, dark: d.isDark(cs)) }
 
     var body: some View {
         GeometryReader { g in
             let W = g.size.width, H = g.size.height
-            let S = min(W * 0.84, H - 30)          // quatrefoil span
+            let S = min(W * 0.92, H - 16)          // quatrefoil span (as large as the widget allows)
+            let k = S / 145                         // 1.0 on the small widget; everything scales with it
             let r = S * 0.32                        // circle radius
             let o = S * 0.18                        // circle centre offset
             VStack(spacing: 0) {
@@ -264,56 +320,65 @@ struct W1: View {
                             .frame(width: r * 2, height: r * 2)
                             .offset(x: i % 2 == 0 ? -o : o, y: i < 2 ? -o : o)
                     }
-                    content(S)
+                    content(S, k)
                 }
                 .frame(width: S, height: S)
                 .shadow(color: p.accent.opacity(0.22), radius: 8, y: 3)
 
                 // stem
                 Path { st in
-                    st.move(to: CGPoint(x: 2, y: 0))
-                    st.addQuadCurve(to: CGPoint(x: 2, y: 9), control: CGPoint(x: 5, y: 4.5))
+                    st.move(to: CGPoint(x: 2 * k, y: 0))
+                    st.addQuadCurve(to: CGPoint(x: 2 * k, y: 9 * k), control: CGPoint(x: 5 * k, y: 4.5 * k))
                 }
-                .stroke(p.inkSoft.opacity(0.6), style: StrokeStyle(lineWidth: 2, lineCap: .round))
-                .frame(width: 6, height: 9)
+                .stroke(p.inkSoft.opacity(0.6), style: StrokeStyle(lineWidth: 2 * k, lineCap: .round))
+                .frame(width: 6 * k, height: 9 * k)
                 .padding(.top, 1)
-
-                Spacer(minLength: 1)
-
-                HStack(spacing: 4) {
-                    Text(verbatim: d.lang == "zh" || d.lang == "ja" ? "连续 \(d.streak) 天" : d.lang == "ko" ? "연속 \(d.streak)일" : "\(d.streak) days")
-                    Circle().fill(p.inkMut).frame(width: 3, height: 3)
-                    Text(verbatim: d.lang == "zh" ? "\(d.entries.count) 条记录" : d.lang == "ja" ? "\(d.entries.count) 件" : d.lang == "ko" ? "\(d.entries.count)개" : "\(d.entries.count) entries")
-                }
-                .font(af(d, 10.5, bold: true))
-                .foregroundStyle(p.inkSoft)
-                .lineLimit(1).minimumScaleFactor(0.6)
-                .frame(width: W)
             }
-            .frame(width: W, height: H, alignment: .top)
+            .frame(width: W, height: H, alignment: .center)
+        }
+    }
+
+    /// "2026年12月21日的幸运" — the day the remembered moment was written.
+    func reviewLabel(_ iso: String) -> String {
+        let parts = iso.split(separator: "-").compactMap { Int($0) }
+        guard parts.count >= 3 else { return iso }
+        let y = parts[0], m = parts[1], day = parts[2]
+        switch d.lang {
+        case "zh": return "\(y)年\(m)月\(day)日的幸运"
+        case "ja": return "\(y)年\(m)月\(day)日のラッキー"
+        case "ko": return "\(y)년 \(m)월 \(day)일의 행운"
+        default:
+            let mon = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][max(0, min(11, m - 1))]
+            return "Luck from \(mon) \(day), \(y)"
         }
     }
 
     @ViewBuilder
-    func content(_ S: CGFloat) -> some View {
-        let tw = S * 0.66
-        if let lucky = d.todayEntries.first?.lucky, !lucky.isEmpty {
-            VStack(spacing: 3) {
-                Text(d.lang == "zh" ? "今天的幸运" : d.lang == "ja" ? "今日のラッキー" : d.lang == "ko" ? "오늘의 행운" : "today's luck")
-                    .font(af(d, 8.5)).foregroundStyle(p.onAccent.opacity(0.6)).lineLimit(1).minimumScaleFactor(0.7)
-                Text(lucky).font(af(d, 11)).foregroundStyle(p.onAccent)
-                    .lineLimit(3).minimumScaleFactor(0.7).multilineTextAlignment(.center)
+    func content(_ S: CGFloat, _ k: CGFloat) -> some View {
+        let tw = S * 0.68
+        let tk = k, bk = k
+        if let e = pick, let lucky = e.lucky, !lucky.isEmpty {
+            VStack(spacing: 4 * bk) {
+                Text(pickIsToday
+                     ? (d.lang == "zh" ? "今天的幸运" : d.lang == "ja" ? "今日のラッキー" : d.lang == "ko" ? "오늘의 행운" : "today's luck")
+                     : reviewLabel(e.date ?? ""))
+                    .font(af(d, 12 * tk, bold: true)).foregroundStyle(p.onAccent.opacity(0.8))
+                    .lineLimit(1).minimumScaleFactor(0.6)
+                    .frame(width: S * 0.86)
+                Text(lucky).font(af(d, 15 * bk, bold: true)).foregroundStyle(p.onAccent)
+                    .lineLimit(4).minimumScaleFactor(0.75).lineSpacing(1 * bk).multilineTextAlignment(.center)
+                    .frame(width: tw)
             }
-            .frame(width: tw)
+            .frame(width: S * 0.86, height: S * 0.66)
         } else {
-            VStack(spacing: 3) {
+            VStack(spacing: 3 * k) {
                 CloverSprig(size: S * 0.12, tint: .fresh)
                 Text(d.lang == "zh" ? "今天最幸运的小事\n是什么？" : d.lang == "ja" ? "今日のラッキーは？" : d.lang == "ko" ? "오늘의 행운은?" : "What's your\nlucky moment?")
-                    .font(af(d, 9.5)).foregroundStyle(p.onAccent)
-                    .multilineTextAlignment(.center).lineSpacing(1)
+                    .font(af(d, 9.5 * k)).foregroundStyle(p.onAccent)
+                    .multilineTextAlignment(.center).lineSpacing(1 * k)
                     .lineLimit(2).minimumScaleFactor(0.7)
                 Text(d.lang == "zh" ? "轻触记录" : d.lang == "ja" ? "タップして記録" : d.lang == "ko" ? "탭해서 기록" : "tap to write")
-                    .font(af(d, 8.5)).foregroundStyle(p.onAccent.opacity(0.6))
+                    .font(af(d, 8.5 * k)).foregroundStyle(p.onAccent.opacity(0.6))
                     .lineLimit(1).minimumScaleFactor(0.7).padding(.top, 1)
             }
             .frame(width: tw)
@@ -389,19 +454,11 @@ struct W3: View {
     var calendarColumn: some View {
         let cal = Calendar.current, now = Date()
         let y = cal.component(.year, from: now), m = cal.component(.month, from: now)
-        let monthEntries = d.entries.filter { ($0.date ?? "").hasPrefix(String(format: "%04d-%02d", y, m)) }
         return VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 0) {
-                Text("‹").font(.system(size: 13, weight: .regular)).foregroundStyle(p.inkMut)
-                Spacer(minLength: 0)
-                Text(verbatim: d.lang == "zh" || d.lang == "ja" ? "\(y)年\(m)月" : d.lang == "ko" ? "\(y)년 \(m)월" : "\(mn(m)) \(y)")
-                    .font(af(d, 13, bold: true)).foregroundStyle(p.ink).lineLimit(1).minimumScaleFactor(0.7)
-                Spacer(minLength: 0)
-                Text("›").font(.system(size: 13, weight: .regular)).foregroundStyle(p.inkMut)
-            }
-            .padding(.horizontal, 6)
-            Text(verbatim: d.lang == "zh" ? "本月 \(monthEntries.count) 篇" : d.lang == "ja" ? "今月 \(monthEntries.count) 件" : d.lang == "ko" ? "이번 달 \(monthEntries.count)개" : "\(monthEntries.count) this month")
-                .font(af(d, 9.5, bold: true)).foregroundStyle(p.inkSoft).padding(.top, 1).padding(.bottom, 2)
+            Text(verbatim: d.lang == "zh" || d.lang == "ja" ? "\(y)年\(m)月" : d.lang == "ko" ? "\(y)년 \(m)월" : "\(mn(m)) \(y)")
+                .font(af(d, 13, bold: true)).foregroundStyle(p.ink).lineLimit(1).minimumScaleFactor(0.7)
+                .frame(maxWidth: .infinity, alignment: .center)
+                .padding(.top, 2).padding(.bottom, 8)
             MCal(days: Set(d.uniqueDays), p: p, lang: d.lang, d: d)
         }
     }
@@ -435,7 +492,7 @@ struct W3: View {
                                     .frame(height: 0.5)
                             }
                             Text(e.lucky ?? "").font(af(d, 11.5)).foregroundStyle(p.ink)
-                                .lineLimit(1).minimumScaleFactor(0.75)
+                                .lineLimit(1).truncationMode(.tail)
                         }
                     }
                     .padding(.horizontal, 9).padding(.vertical, 8)
@@ -632,14 +689,15 @@ struct W4: View {
 struct PaletteBG:View{let palette:String;let darkMode:String;@Environment(\.colorScheme) var cs
     var body:some View{let dk:Bool = darkMode == "dark" ? true : (darkMode == "light" ? false : cs == .dark);P.g(palette,dark:dk).bg}}
 
+// Keeps its kind so a widget already on the Home Screen carries over; it now looks back at a random past luck.
 struct CloveryQuickWriteWidget:Widget{
     let kind="CloveryQuickWrite"
     var body:some WidgetConfiguration{
-        StaticConfiguration(kind:kind,provider:CPr()){e in
-            if #available(iOS 17.0,*){W1(d:e.data).containerBackground(for:.widget){PaletteBG(palette:e.data.palette,darkMode:e.data.darkMode)}}
-            else{W1(d:e.data).background(PaletteBG(palette:e.data.palette,darkMode:e.data.darkMode))}
+        StaticConfiguration(kind:kind,provider:RPr()){e in
+            if #available(iOS 17.0,*){W1(d:e.data,pick:e.pick,pickIsToday:e.pickIsToday).containerBackground(for:.widget){PaletteBG(palette:e.data.palette,darkMode:e.data.darkMode)}}
+            else{W1(d:e.data,pick:e.pick,pickIsToday:e.pickIsToday).background(PaletteBG(palette:e.data.palette,darkMode:e.data.darkMode))}
         }
-        .configurationDisplayName("小幸运 · 记录").description("轻触开始记录今天的小幸运 🍀").supportedFamilies([.systemSmall])
+        .configurationDisplayName("小幸运 · 回顾").description("随机回顾一条过去的幸运 🍀").supportedFamilies([.systemSmall])
     }
 }
 struct CloveryLeafWidget:Widget{
